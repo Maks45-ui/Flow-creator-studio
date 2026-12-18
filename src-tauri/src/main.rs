@@ -331,7 +331,7 @@ fn main() {
         .manage(TrainingState::default())
         .invoke_handler(tauri::generate_handler![scan_dataset, save_caption, check_engine, start_training, get_runtime, stop_training])
         .build(tauri::generate_context!())
-        .expect("Не удалось открыть LoRA Studio")
+        .expect("Не удалось открыть Flow creator studio")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 use tauri::Manager;

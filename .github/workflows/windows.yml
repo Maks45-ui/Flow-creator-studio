@@ -41,6 +41,20 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci --no-audit --no-fund
 
+      - name: Cache Rust dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: windows-2022-rust-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            windows-2022-rust-${{ hashFiles('src-tauri/Cargo.lock') }}-
+            windows-2022-rust-
+
+      - name: Test theme behavior
+        run: npm test
+
       - name: Build Windows installer
         run: npm run dist:win -- --ci -- --locked
 

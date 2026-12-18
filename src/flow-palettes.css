@@ -1,0 +1,195 @@
+/* Inter is bundled with Flow so the UI looks the same on every Windows PC. */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/fonts/InterVariable.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Inter";
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/fonts/InterVariable-Italic.woff2") format("woff2");
+}
+
+/* Flow's semantic tokens. Every theme uses the same spacing and component rules. */
+:root {
+  font-family: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  font-synthesis: none;
+  --font-ui: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  --text-primary: var(--text);
+  --text-muted: var(--muted);
+  --text-subtle: #76808e;
+  --border-subtle: var(--line);
+  --nav-hover: var(--surface);
+  --nav-start: var(--accent);
+  --nav-end: var(--accent);
+  --positive: var(--success);
+  --download-card: var(--panel);
+  --download-track: var(--surface);
+  --add-bg: var(--panel);
+  --gallery-tile: var(--surface);
+  --gallery-media: var(--surface);
+  --modal-bg: var(--panel);
+  --log-bg: var(--bg);
+  --toast-bg: var(--panel);
+  --splash-bg: var(--bg);
+  --splash-glow: transparent;
+  --main-glow: transparent;
+  --ambient-secondary: transparent;
+  --accent-glow: transparent;
+  --glass-bg: var(--panel);
+  --glass-sidebar-bg: var(--sidebar);
+  --glass-modal-bg: var(--panel);
+  --glass-border: var(--line);
+  --glass-edge: transparent;
+  --glass-sheen: transparent;
+  --glass-shadow: none;
+  --glass-hover-shadow: none;
+  --shadow: none;
+}
+
+:root,
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111317;
+  --sidebar: #15171b;
+  --panel: #1b1e23;
+  --surface: #23272d;
+  --line: #33383f;
+  --text: #e9ebef;
+  --muted: #a3a9b3;
+  --text-subtle: #79818c;
+  --accent: #83b7df;
+  --accent-hover: #a0c8e5;
+  --accent-soft: #243440;
+  --on-accent: #10171d;
+  --success: #77b99b;
+  --warning: #d4ad6f;
+  --danger: #d58b8c;
+  --overlay: rgba(5, 7, 10, .68);
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f4f5f6;
+  --sidebar: #f8f9fa;
+  --panel: #ffffff;
+  --surface: #eef0f2;
+  --line: #d9dde2;
+  --text: #20252b;
+  --muted: #59636f;
+  --text-subtle: #737f8b;
+  --accent: #286c9e;
+  --accent-hover: #175a8b;
+  --accent-soft: #e4eef5;
+  --on-accent: #ffffff;
+  --success: #2e805e;
+  --warning: #95621d;
+  --danger: #ad4e52;
+  --overlay: rgba(32, 40, 51, .34);
+}
+
+html[data-theme="pink"] {
+  color-scheme: light;
+  --bg: #f4cbdd;
+  --sidebar: #edb6cd;
+  --panel: #fbe1eb;
+  --surface: #f1c4d8;
+  --line: #d49cb5;
+  --text: #3c1730;
+  --muted: #664358;
+  --text-subtle: #80566c;
+  --accent: #95204f;
+  --accent-hover: #7c1742;
+  --accent-soft: #e8acc6;
+  --on-accent: #ffffff;
+  --success: #276d54;
+  --warning: #875015;
+  --danger: #a32942;
+  --overlay: rgba(60, 23, 48, .42);
+}
+
+html[data-theme="zakaz"] {
+  color-scheme: dark;
+  --bg: #151412;
+  --sidebar: #1a1816;
+  --panel: #211e1b;
+  --surface: #2b2722;
+  --line: #423930;
+  --text: #e9e2d6;
+  --muted: #b4a99b;
+  --text-subtle: #887b6d;
+  --accent: #cba46f;
+  --accent-hover: #dfb982;
+  --accent-soft: #342b20;
+  --on-accent: #21180e;
+  --success: #a2b68b;
+  --warning: #d5a567;
+  --danger: #cc8580;
+  --overlay: rgba(10, 8, 6, .72);
+}
+
+html[data-theme="crimson-moon"] {
+  color-scheme: dark;
+  --bg: #171416;
+  --sidebar: #1c181b;
+  --panel: #241e22;
+  --surface: #30272c;
+  --line: #493940;
+  --text: #eee5e9;
+  --muted: #b9a9b0;
+  --text-subtle: #8b7981;
+  --accent: #ce8b9d;
+  --accent-hover: #e0a2b1;
+  --accent-soft: #3b2931;
+  --on-accent: #25151b;
+  --success: #9ebc9e;
+  --warning: #d1a37d;
+  --danger: #dd8993;
+  --overlay: rgba(11, 7, 9, .72);
+}
+
+html[data-theme="blueviolet-dusk"] {
+  color-scheme: dark;
+  --bg: #14161d;
+  --sidebar: #191c25;
+  --panel: #20242e;
+  --surface: #2a2f3b;
+  --line: #3d4352;
+  --text: #e6e8f0;
+  --muted: #abb0c0;
+  --text-subtle: #80899d;
+  --accent: #a3a9d8;
+  --accent-hover: #bdc1e7;
+  --accent-soft: #303448;
+  --on-accent: #171b2a;
+  --success: #8cbaa9;
+  --warning: #d1b283;
+  --danger: #d995a9;
+  --overlay: rgba(8, 10, 16, .72);
+}
+
+html[data-theme="boykisser"] {
+  color-scheme: light;
+  --bg: #e9e8e6;
+  --sidebar: rgba(250, 249, 247, .76);
+  --panel: rgba(255, 255, 255, .75);
+  --surface: rgba(255, 255, 255, .62);
+  --line: rgba(37, 34, 38, .18);
+  --text: #27252a;
+  --muted: #59545c;
+  --text-subtle: #716b73;
+  --accent: #a04b78;
+  --accent-hover: #853a63;
+  --accent-soft: rgba(160, 75, 120, .15);
+  --on-accent: #fff;
+  --success: #357c64;
+  --warning: #956621;
+  --danger: #ab4557;
+  --overlay: rgba(31, 28, 32, .32);
+}
