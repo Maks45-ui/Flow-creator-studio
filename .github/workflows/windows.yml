@@ -70,7 +70,8 @@ jobs:
         run: |
           New-Item -ItemType Directory -Path downloads -Force | Out-Null
           Copy-Item -LiteralPath src-tauri/target/release/lora-studio.exe -Destination downloads/Flow-Creator-Studio.exe
-          $installers = @(Get-ChildItem -Path src-tauri/target/release/bundle/nsis -Filter '*-setup.exe')
+          $version = (Get-Content -LiteralPath src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $installers = @(Get-ChildItem -Path src-tauri/target/release/bundle/nsis -Filter "*_$($version)_x64-setup.exe")
           if ($installers.Count -ne 1) { throw 'Expected exactly one NSIS installer' }
           Copy-Item -LiteralPath $installers[0].FullName -Destination downloads/Flow-Creator-Studio-Setup.exe
           Copy-Item -LiteralPath WINDOWS.md -Destination downloads/START-HERE.md
