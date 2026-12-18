@@ -45,6 +45,7 @@ pub struct Snapshot { models: Vec<ModelState>, transfer: Transfer }
 #[derive(Clone, Default)]
 pub struct Downloader { running: Arc<AtomicBool>, cancel: Arc<AtomicBool>, transfer: Arc<Mutex<Transfer>> }
 impl Downloader {
+    pub fn is_running(&self) -> bool { self.running.load(Ordering::SeqCst) }
     pub fn snapshot(&self, base: &Path) -> Result<Snapshot, String> {
         Ok(Snapshot { models: catalog().into_iter().map(|model| {
             let path = model_path(base, &model).to_string_lossy().into();

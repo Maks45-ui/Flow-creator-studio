@@ -3,6 +3,10 @@
 mod install_process;
 mod installer;
 mod models;
+mod credentials;
+mod integrations;
+mod discord;
+mod updates;
 
 use base64::Engine;
 use serde::{Deserialize, Serialize};
@@ -175,6 +179,7 @@ fn get_engine_status(app: tauri::AppHandle, installer: tauri::State<'_, installe
 #[tauri::command]
 fn install_engine(app: tauri::AppHandle, installer: tauri::State<'_, installer::Installer>, training: tauri::State<'_, TrainingState>) -> Result<installer::Snapshot, String> {
     let guard = training.child.lock().map_err(err)?;
+    if app.state::<updates::Updates>().applying.load(std::sync::atomic::Ordering::SeqCst) { return Err("Дождитесь завершения обновления приложения.".into()); }
     if guard.is_some() { return Err("Дождитесь окончания обучения перед установкой среды.".into()); }
     installer.start(app.path().app_local_data_dir().map_err(err)?)
 }
@@ -190,6 +195,8 @@ fn get_models(app: tauri::AppHandle, models: tauri::State<'_, models::Downloader
 }
 #[tauri::command]
 fn download_model(id: String, app: tauri::AppHandle, models: tauri::State<'_, models::Downloader>) -> Result<models::Snapshot, String> {
+    let training = app.state::<TrainingState>(); let _guard = training.child.lock().map_err(err)?;
+    if app.state::<updates::Updates>().applying.load(std::sync::atomic::Ordering::SeqCst) { return Err("Дождитесь завершения обновления приложения.".into()); }
     models.start(app.path().app_local_data_dir().map_err(err)?, &id)
 }
 #[tauri::command]
@@ -285,6 +292,7 @@ fn stream_logs(reader: impl Read + Send + 'static, runtime: Arc<Mutex<Runtime>>)
 #[tauri::command]
 fn start_training(mut config: Config, app: tauri::AppHandle, installer: tauri::State<'_, installer::Installer>, state: tauri::State<'_, TrainingState>) -> Result<Runtime, String> {
     let mut child_slot = state.child.lock().map_err(err)?;
+    if app.state::<updates::Updates>().applying.load(std::sync::atomic::Ordering::SeqCst) { return Err("Дождитесь завершения обновления приложения.".into()); }
     if child_slot.is_some() { return Err("Обучение уже запущено.".into()); }
     if installer.is_running() { return Err("Дождитесь завершения установки Kohya.".into()); }
     if config.engine_mode == "managed" {
@@ -382,16 +390,28 @@ fn stop_training(state: tauri::State<'_, TrainingState>) -> Result<Runtime, Stri
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(TrainingState::default())
         .manage(installer::Installer::default())
         .manage(models::Downloader::default())
-        .invoke_handler(tauri::generate_handler![scan_dataset, save_caption, check_engine, start_training, get_runtime, stop_training, get_engine_status, install_engine, cancel_engine_install, get_models, download_model, pause_model_download])
+        .manage(integrations::Integrations::default())
+        .manage(updates::Updates::default())
+        .setup(|app| {
+            app.state::<integrations::Integrations>().load(&app.path().app_local_data_dir()?);
+            app.state::<updates::Updates>().clear();
+            discord::start(app.handle().clone()); updates::start(app.handle().clone());
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![scan_dataset, save_caption, check_engine, start_training, get_runtime, stop_training, get_engine_status, install_engine, cancel_engine_install, get_models, download_model, pause_model_download,
+            integrations::get_integration_settings, integrations::save_integration_preferences, integrations::save_update_token, integrations::delete_update_token, integrations::set_presence_context,
+            updates::get_update_status, updates::check_updates, updates::install_update])
         .build(tauri::generate_context!())
         .expect("Не удалось открыть Flow creator studio")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 app.state::<installer::Installer>().stop();
                 app.state::<models::Downloader>().stop();
+                app.state::<integrations::Integrations>().stop();
                 let state = app.state::<TrainingState>();
                 if let Ok(mut slot) = state.child.lock() {
                     if let Some(child) = slot.as_mut() { let _ = child.kill(); let _ = child.wait(); }

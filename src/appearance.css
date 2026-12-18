@@ -173,3 +173,33 @@ html[data-theme="boykisser"] dialog { background: #ffffffde; }
 .base-model-copy .model-download-error { color: #d86f73; margin-top: 12px; overflow-wrap: anywhere; }
 @media (max-width: 1050px) { .base-model-grid { grid-template-columns: 1fr; } .base-model-art { height: 100px; } }
 @media (prefers-reduced-motion: reduce) { .base-model, .base-model-art::after { transition: none; } }
+.integrations-card { padding: 26px; margin-bottom: 24px; }
+.integration-toggle { display: flex; align-items: center; justify-content: space-between; gap: 22px; padding: 20px 0; border-bottom: 1px solid var(--line); margin-bottom: 20px; cursor: pointer; }
+.integration-toggle strong { display: block; font-size: 13px; font-weight: 550; }
+.integration-toggle small { display: block; color: var(--muted); font-size: 11px; line-height: 1.6; margin-top: 7px; }
+.integration-toggle input[type="checkbox"] { appearance: none; flex-shrink: 0; width: 42px; height: 24px; border-radius: 20px; border: 1px solid var(--line); padding: 3px; background: var(--surface); cursor: pointer; position: relative; transition: background .2s; }
+.integration-toggle input::after { content: ''; display: block; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); transition: transform .2s, background .2s; }
+.integration-toggle input:checked { background: var(--accent); border-color: var(--accent); }
+.integration-toggle input:checked::after { transform: translateX(17px); background: var(--on-accent); }
+.integration-toggle input:disabled { opacity: .45; cursor: not-allowed; }
+.update-state { display: flex; align-items: center; gap: 13px; padding: 15px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.integration-symbol { display: flex; color: var(--accent); }
+.update-state strong { display: block; font-size: 13px; }
+.update-state small { display: block; color: var(--muted); font-size: 10px; margin-top: 7px; }
+.integration-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 18px; }
+.integration-actions .button { font-size: 12px; }
+.integration-error { color: #db747c; font-size: 12px; overflow-wrap: anywhere; margin-top: 14px; }
+.token-settings { border-top: 1px solid var(--line); margin-top: 24px; padding-top: 20px; }
+.token-settings > summary { display: flex; gap: 9px; align-items: center; flex-wrap: wrap; font-size: 12px; cursor: pointer; }
+.token-settings > summary > span { margin-left: auto; font-size: 10px; color: var(--muted); }
+.token-settings > p { color: var(--muted); font-size: 12px; margin: 16px 0; }
+.update-notes { margin: 16px 0; font-size: 12px; }
+.update-notes > summary { cursor: pointer; color: var(--accent); }
+.update-notes p { white-space: pre-wrap; overflow-wrap: anywhere; padding: 14px; margin-top: 10px; background: var(--surface); border-radius: 10px; color: var(--muted); }
+.discord-preview { display: flex; gap: 14px; align-items: center; padding: 20px; border: 1px solid var(--line); border-radius: 14px; background: linear-gradient(125deg, color-mix(in srgb, #5865f2 12%, var(--panel)), var(--panel)); }
+.discord-preview-mark { display: grid; place-items: center; color: #a3aaff; background: #5865f225; border-radius: 13px; width: 58px; height: 58px; font-size: 32px; }
+.discord-preview > div { display: flex; flex-direction: column; gap: 6px; flex: 1; }
+.discord-preview small { font-size: 8px; letter-spacing: 1.1px; color: var(--muted); }
+.discord-preview strong { font-size: 13px; }
+.discord-preview div > span { color: var(--muted); font-size: 11px; }
+.integration-connection { font-size: 12px; color: var(--accent); margin: 15px 0 8px; }
