@@ -34,11 +34,11 @@ async function upload(name, bytes, contentType = 'application/octet-stream') {
   if (!response.ok) throw new Error(`Asset upload failed for ${name}: HTTP ${response.status}`);
   return response.json();
 }
-const installer = await upload('Flow-Creator-Studio-Setup.exe', await readFile('downloads/Flow-Creator-Studio-Setup.exe'));
+await upload('Flow-Creator-Studio-Setup.exe', await readFile('downloads/Flow-Creator-Studio-Setup.exe'));
 for (const name of ['Flow-Creator-Studio.exe', 'Flow-Creator-Studio-Setup.exe.sig', 'SHA256SUMS.txt', 'START-HERE.md']) await upload(name, await readFile(`downloads/${name}`));
 const manifest = {
   version, notes, pub_date: new Date().toISOString(),
-  platforms: { 'windows-x86_64': { signature: (await readFile('downloads/Flow-Creator-Studio-Setup.exe.sig', 'utf8')).trim(), url: installer.browser_download_url } },
+  platforms: { 'windows-x86_64': { signature: (await readFile('downloads/Flow-Creator-Studio-Setup.exe.sig', 'utf8')).trim(), url: `https://github.com/${repository}/releases/download/${tag}/Flow-Creator-Studio-Setup.exe` } },
 };
 await writeFile('downloads/latest.json', JSON.stringify(manifest, null, 2) + '\n');
 await upload('latest.json', Buffer.from(JSON.stringify(manifest)), 'application/json');
