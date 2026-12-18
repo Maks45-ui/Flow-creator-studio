@@ -1,7 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod install_process;
+mod installer;
+
 use base64::Engine;
 use serde::{Deserialize, Serialize};
+use tauri::Manager;
 use std::{
     fs,
     io::{BufReader, Cursor, Read},
@@ -15,6 +19,8 @@ use std::{
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Config {
+    #[serde(default = "default_engine_mode")]
+    engine_mode: String,
     name: String,
     trigger: String,
     architecture: String,
@@ -29,6 +35,8 @@ struct Config {
     repeats: u32,
     precision: String,
 }
+
+fn default_engine_mode() -> String { "managed".into() }
 
 #[derive(Clone, Serialize)]
 struct DatasetImage {
@@ -157,6 +165,23 @@ fn engine_paths(python: &str, scripts_dir: &str) -> Result<(PathBuf, PathBuf), S
 }
 
 #[tauri::command]
+fn get_engine_status(app: tauri::AppHandle, installer: tauri::State<'_, installer::Installer>) -> Result<installer::Snapshot, String> {
+    installer.restore(&app.path().app_local_data_dir().map_err(err)?)
+}
+
+#[tauri::command]
+fn install_engine(app: tauri::AppHandle, installer: tauri::State<'_, installer::Installer>, training: tauri::State<'_, TrainingState>) -> Result<installer::Snapshot, String> {
+    let guard = training.child.lock().map_err(err)?;
+    if guard.is_some() { return Err("Дождитесь окончания обучения перед установкой среды.".into()); }
+    installer.start(app.path().app_local_data_dir().map_err(err)?)
+}
+
+#[tauri::command]
+fn cancel_engine_install(installer: tauri::State<'_, installer::Installer>) -> Result<installer::Snapshot, String> {
+    installer.stop(); installer.snapshot()
+}
+
+#[tauri::command]
 async fn check_engine(python: String, scripts_dir: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let (python, scripts) = engine_paths(&python, &scripts_dir)?;
@@ -242,9 +267,19 @@ fn stream_logs(reader: impl Read + Send + 'static, runtime: Arc<Mutex<Runtime>>)
 }
 
 #[tauri::command]
-fn start_training(config: Config, state: tauri::State<'_, TrainingState>) -> Result<Runtime, String> {
+fn start_training(mut config: Config, app: tauri::AppHandle, installer: tauri::State<'_, installer::Installer>, state: tauri::State<'_, TrainingState>) -> Result<Runtime, String> {
     let mut child_slot = state.child.lock().map_err(err)?;
     if child_slot.is_some() { return Err("Обучение уже запущено.".into()); }
+    if installer.is_running() { return Err("Дождитесь завершения установки Kohya.".into()); }
+    if config.engine_mode == "managed" {
+        let managed = installer.restore(&app.path().app_local_data_dir().map_err(err)?)?;
+        if managed.status != "installed" { return Err("Установите Kohya в настройках приложения.".into()); }
+        if !managed.health.as_ref().is_some_and(|health| health.cuda_available) {
+            return Err("Среда установлена, но CUDA не готова. Нужны NVIDIA Turing или новее и актуальный драйвер. После обновления нажмите «Проверить и восстановить».".into());
+        }
+        config.python = managed.python; config.scripts_dir = managed.scripts_dir;
+        if config.output_dir.trim().is_empty() { config.output_dir = managed.output_dir; }
+    } else if config.engine_mode != "external" { return Err("Неизвестный режим среды обучения.".into()); }
     validate_config(&config)?;
     let (python, scripts) = engine_paths(&config.python, &config.scripts_dir)?;
     let dataset = canonical_dir(&config.dataset_dir)?;
@@ -329,12 +364,13 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(TrainingState::default())
-        .invoke_handler(tauri::generate_handler![scan_dataset, save_caption, check_engine, start_training, get_runtime, stop_training])
+        .manage(installer::Installer::default())
+        .invoke_handler(tauri::generate_handler![scan_dataset, save_caption, check_engine, start_training, get_runtime, stop_training, get_engine_status, install_engine, cancel_engine_install])
         .build(tauri::generate_context!())
         .expect("Не удалось открыть Flow creator studio")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
-                use tauri::Manager;
+                app.state::<installer::Installer>().stop();
                 let state = app.state::<TrainingState>();
                 if let Ok(mut slot) = state.child.lock() {
                     if let Some(child) = slot.as_mut() { let _ = child.kill(); let _ = child.wait(); }
@@ -347,7 +383,7 @@ fn main() {
 mod tests {
     use super::*;
     fn config() -> Config {
-        Config { name: "Мой стиль".into(), trigger: "my_style".into(), architecture: "sdxl".into(), model: String::new(), dataset_dir: String::new(), output_dir: String::new(), python: String::new(), scripts_dir: String::new(), epochs: 10, rank: 32, learning_rate: 0.0001, repeats: 10, precision: "fp16".into() }
+        Config { engine_mode: "managed".into(), name: "Мой стиль".into(), trigger: "my_style".into(), architecture: "sdxl".into(), model: String::new(), dataset_dir: String::new(), output_dir: String::new(), python: String::new(), scripts_dir: String::new(), epochs: 10, rank: 32, learning_rate: 0.0001, repeats: 10, precision: "fp16".into() }
     }
     #[test]
     fn paths_are_serialized_as_toml_strings() {

@@ -1,6 +1,7 @@
 export type Page = 'overview' | 'dataset' | 'training' | 'settings';
 export type Preset = 'balanced' | 'detail' | 'light';
 export interface Config {
+  engineMode: 'managed' | 'external';
   name: string;
   trigger: string;
   architecture: 'sdxl' | 'sd15';
@@ -31,6 +32,7 @@ export interface Runtime {
   startedAt?: number;
 }
 export const defaults: Config = {
+  engineMode: 'managed',
   name: 'Моя первая LoRA', trigger: 'my_style', architecture: 'sdxl', model: '',
   datasetDir: '', outputDir: '', python: '', scriptsDir: '', preset: 'balanced',
   epochs: 10, rank: 32, learningRate: 0.0001, repeats: 10, precision: 'fp16',
@@ -50,6 +52,8 @@ export function restore(): Config {
     if (!['sdxl', 'sd15'].includes(c.architecture)) c.architecture = 'sdxl';
     if (!(c.preset in presets)) c.preset = 'balanced';
     if (!['fp16', 'bf16'].includes(c.precision)) c.precision = 'fp16';
+    if (saved.engineMode === undefined && c.python && c.scriptsDir) c.engineMode = 'external';
+    if (!['managed', 'external'].includes(c.engineMode)) c.engineMode = 'managed';
     return c;
   } catch { return { ...defaults }; }
 }
@@ -57,13 +61,17 @@ export function persist(config: Config): boolean {
   try { localStorage.setItem('lora-studio.project', JSON.stringify(config)); return true; }
   catch { return false; }
 }
-export function validate(config: Config, count: number, desktop: boolean): string[] {
+export function validate(config: Config, count: number, desktop: boolean, engine?: { status: string; health?: { cudaAvailable: boolean } | null }): string[] {
   const errors: string[] = [];
   if (!desktop) errors.push('Запуск обучения доступен в настольном приложении. Здесь можно подготовить проект и экспортировать настройки.');
   if (!count) errors.push('Добавьте изображения в датасет.');
   if (!config.model.trim()) errors.push('Выберите базовую модель.');
   if (!config.datasetDir.trim()) errors.push('Выберите папку датасета в настольном приложении.');
-  if (!config.python.trim() || !config.scriptsDir.trim()) errors.push('Подключите среду Kohya в настройках.');
+  if (config.engineMode === 'managed') {
+    if (engine?.status === 'installing') errors.push('Дождитесь завершения установки Kohya.');
+    else if (engine?.status !== 'installed') errors.push('Установите Kohya в настройках — пути подключатся автоматически.');
+    else if (!engine.health?.cudaAvailable) errors.push('Среда установлена, но CUDA не готова. Проверьте видеокарту и драйвер NVIDIA в настройках.');
+  } else if (!config.python.trim() || !config.scriptsDir.trim()) errors.push('Подключите свою среду Kohya в настройках.');
   if (!config.outputDir.trim()) errors.push('Выберите папку для готовой LoRA.');
   if (!/^[\p{L}\p{N}_ -]{1,80}$/u.test(config.name.trim())) errors.push('Название: до 80 букв, цифр, пробелов, дефисов или подчёркиваний.');
   if (!config.trigger.trim()) errors.push('Укажите триггер для подписей.');

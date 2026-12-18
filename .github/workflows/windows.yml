@@ -16,7 +16,7 @@ jobs:
   windows:
     name: Windows x64
     runs-on: windows-2022
-    timeout-minutes: 45
+    timeout-minutes: 90
     env:
       CARGO_TERM_COLOR: always
     steps:
@@ -61,6 +61,10 @@ jobs:
       - name: Test Rust logic
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked --release
 
+      - name: Verify managed Kohya installation
+        timeout-minutes: 45
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked --release managed_install_smoke -- --ignored --nocapture
+
       - name: Prepare downloads
         shell: pwsh
         run: |
@@ -96,5 +100,6 @@ jobs:
           - **SHA256SUMS.txt** contains checksums of both executables.
 
           Rust, Node.js and Visual Studio are not needed to run the finished app.
-          Training still requires a configured external Kohya environment and a compatible model/GPU.
+          Install Kohya from Settings; Python and dependencies are configured automatically.
+          Training requires a compatible NVIDIA GPU/driver and a base model.
           '@ | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding utf8

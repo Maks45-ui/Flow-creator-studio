@@ -1,0 +1,22 @@
+{
+  "id": "kohya-28.1-cu128-v1",
+  "kohyaVersion": "28.1.0",
+  "pythonVersion": "3.11",
+  "kohyaCommit": "1199fd4f33166ed62e7525cedcff71725548269f",
+  "scriptsCommit": "88ff6b5391e89822d0463df8769591273d0d28b1",
+  "uvVersion": "0.14.0",
+  "archives": {
+    "kohya": {
+      "url": "https://codeload.github.com/bmaltais/kohya_ss/zip/1199fd4f33166ed62e7525cedcff71725548269f",
+      "sha256": "946d54463f2396af8cd85b910cac54d247820bb5db789767217692b7cce17c32"
+    },
+    "scripts": {
+      "url": "https://codeload.github.com/kohya-ss/sd-scripts/zip/88ff6b5391e89822d0463df8769591273d0d28b1",
+      "sha256": "1b5226307ea8d42148e05dd804c33b8d46f2897be596e55ae59e966060a34302"
+    },
+    "uv": {
+      "url": "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-pc-windows-msvc.zip",
+      "sha256": "4599e5fcab7f4eb1c1524c2ead0a95f825971b5d32015cdc22477193b4b7e27f"
+    }
+  }
+}

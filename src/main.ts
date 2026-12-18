@@ -2,6 +2,7 @@ import './style.css';
 import './flow-palettes.css';
 import './appearance.css';
 import { ThemeController, themes } from './theme';
+import { applyManagedEngine, engineCard, initialEngine, type EngineSnapshot } from './engine';
 import { icon } from './icons';
 import { defaults, persist, presets, restore, validate, type Config, type DatasetImage, type Page, type Preset, type Runtime } from './model';
 
@@ -13,6 +14,9 @@ let config = restore();
 let page: Page = 'overview';
 let images: DatasetImage[] = [];
 let runtime: Runtime = { status: 'idle', logs: [], step: 0, total: 0 };
+let engine: EngineSnapshot = { ...initialEngine, status: desktop ? 'checking' : 'not_installed' };
+let engineTimer: ReturnType<typeof setInterval> | undefined;
+let enginePolling = false;
 let saving = false;
 let busy = false;
 let modalImage: DatasetImage | undefined;
@@ -53,7 +57,7 @@ function readyChecklist() {
   const steps = [
     { title: 'Базовая модель', desc: config.model ? basename(config.model) : 'Выберите SDXL или SD 1.5', ready: !!config.model, page: 'training' },
     { title: 'Ваши изображения', desc: images.length ? `${images.length} изображений · ${images.filter(i => i.caption.trim()).length} с подписью` : 'Добавьте свой первый датасет', ready: images.length > 0, page: 'dataset' },
-    { title: 'Движок обучения', desc: config.python && config.scriptsDir ? 'Среда указана · проверим при запуске' : 'Подключите установленный Kohya', ready: !!config.python && !!config.scriptsDir, page: 'settings' },
+    { title: 'Движок обучения', desc: config.engineMode === 'managed' ? engine.status === 'installed' ? engine.health?.cudaAvailable ? 'Kohya и CUDA готовы' : 'Установлено · проверьте CUDA' : engine.status === 'installing' ? 'Kohya устанавливается' : 'Установите Kohya одним нажатием' : config.python && config.scriptsDir ? 'Своя среда подключена' : 'Подключите свою среду', ready: config.engineMode === 'managed' ? engine.status === 'installed' && !!engine.health?.cudaAvailable : !!config.python && !!config.scriptsDir, page: 'settings' },
   ];
   return steps.map((s, i) => `<button class="checklist-item" data-page="${s.page}"><span class="step-number ${s.ready ? 'ready' : ''}">${s.ready ? icon('check') : `0${i + 1}`}</span><span><strong>${s.title}</strong><small>${e(s.desc)}</small></span>${icon('chevron')}</button>`).join('');
 }
@@ -93,7 +97,7 @@ function training() {
 function runtimePanel() {
   const progress = runtime.total ? Math.min(100, Math.floor(runtime.step / runtime.total * 100)) : 0;
   const status = { idle: 'Готовим к запуску', running: 'Идёт обучение', completed: 'Обучение завершено', failed: 'Обучение прервано ошибкой', stopped: 'Обучение остановлено' }[runtime.status];
-  const errors = validate(config, images.length, desktop);
+  const errors = validate(config, images.length, desktop, engine);
   const elapsed = runtime.startedAt ? Math.floor((Date.now() - runtime.startedAt) / 1000) : 0;
   return `<section class="run-panel"><div class="run-topline"><span class="run-label">TRAINING SESSION</span><span class="live-dot ${isRunning() ? 'running' : ''}"></span></div><h3>${status}</h3><p>${isRunning() ? 'Можно следить за выводом движка ниже.' : runtime.status === 'completed' ? 'Проверьте файлы в папке результата.' : 'Каждый новый стиль начинается с первого шага.'}</p><div class="run-stats"><div><small>Изображений</small><strong>${images.length.toString().padStart(2, '0')}</strong></div><div><small>Шагов по плану</small><strong>${totalSteps().toLocaleString('ru')}</strong></div></div>
     <div class="progress-info"><span>${isRunning() ? `${runtime.step} / ${runtime.total || '…'} шагов` : 'Прогресс обучения'}</span><span>${progress}%</span></div><div class="progress-track"><div style="width:${progress}%"></div></div>
@@ -107,19 +111,20 @@ function appearance() {
   return `<section class="card appearance-card"><div class="card-heading"><h3>${icon('palette')} Оформление</h3><span class="chip small" id="theme-state"></span></div><p class="appearance-intro">Знакомые темы из Flow. Выберите настроение для своей студии — тема применяется сразу и сохраняется автоматически.</p>${groups.map(group => `<div class="theme-group"><h4>${group.title}</h4><div class="theme-grid">${themes.filter(theme => theme.group === group.id).map(theme => `<button type="button" class="theme-option" data-theme-option="${theme.id}" aria-pressed="${themeController.selected === theme.id}" aria-label="${theme.label}: ${theme.description}"><span class="theme-preview" aria-hidden="true"><span class="theme-preview-sidebar"><i></i><i></i><i></i></span><span class="theme-preview-main"><span class="theme-preview-line"></span><span class="theme-preview-panel"></span><span class="theme-preview-accent"></span></span></span><span class="theme-option-copy"><strong class="theme-option-name">${theme.label}${icon('check')}</strong><small class="theme-option-description">${theme.description}</small></span></button>`).join('')}</div></div>`).join('')}</section>`;
 }
 function settings() {
-  return `<div class="page-intro animate-in"><div class="eyebrow subtle">ВАША СТУДИЯ</div><h1>Настройки.<br><em>По вашему вкусу.</em></h1><p>Выберите тему Flow и подключите свою среду обучения.</p></div>
-    ${appearance()}
-    <div class="settings-layout"><section class="card form-card"><div class="card-heading"><h3>${icon('cpu')} Движок Kohya</h3><span class="chip small">Внешняя среда</span></div><p class="form-description">Flow creator studio использует установленный sd-scripts из Kohya. Укажите интерпретатор из его среды и папку со скриптами обучения.</p>
+  return `<div class="page-intro animate-in"><div class="eyebrow subtle">ВАША СТУДИЯ</div><h1>Настройки.<br><em>Готовы к творчеству.</em></h1><p>Установите среду обучения, а затем выберите тему Flow по своему вкусу.</p></div>
+    <section class="card engine-mode-card"><label class="field"><span>Среда обучения</span><select data-config="engineMode" ${engine.status === 'installing' || isRunning() ? 'disabled' : ''}><option value="managed" ${config.engineMode === 'managed' ? 'selected' : ''}>Установить автоматически · рекомендуется</option><option value="external" ${config.engineMode === 'external' ? 'selected' : ''}>Подключить свою среду · дополнительные настройки</option></select></label></section>
+    ${config.engineMode === 'managed' ? `<div id="engine-panel">${engineCard(engine, desktop, isRunning())}</div>` : `<section class="card form-card external-engine"><div class="card-heading"><h3>${icon('cpu')} Своя среда Kohya</h3><span class="chip small">Ручное подключение</span></div><p class="form-description">Используйте уже установленный sd-scripts, если хотите управлять окружением самостоятельно.</p>
     ${pathField('python', 'Интерпретатор среды Kohya', 'Например, C:\\kohya_ss\\.venv\\Scripts\\python.exe', 'executable')}
     ${pathField('scriptsDir', 'Папка sd-scripts', 'Например, C:\\kohya_ss\\sd-scripts')}
     <div class="notice">${icon('info')}<span>В папке должны находиться <code>train_network.py</code> и <code>sdxl_train_network.py</code>. Зависимости обучения должны быть установлены в выбранной среде.</span></div>
-    <button class="button secondary" data-action="check-engine" ${busy || isRunning() ? 'disabled' : ''}>${icon('check')} Проверить подключение</button></section>
-    <section class="card about-card"><span class="app-mark large">${logo}</span><h2>Flow creator studio<span>0.2.0</span></h2><p>Создавайте то,<br>что видите только вы.</p><div class="tech-stack"><span>TypeScript</span><span>Rust</span><span>CSS</span></div><div class="about-mode"><span class="live-dot"></span>${desktop ? 'Настольное приложение' : 'Браузерный предпросмотр'}</div></section></div>
+    <button class="button secondary" data-action="check-engine" ${busy || isRunning() ? 'disabled' : ''}>${icon('check')} Проверить подключение</button></section>`}
+    ${appearance()}
+    <section class="card data-settings"><div><h3>Flow creator studio · 0.3.0</h3><p>TypeScript · Rust · CSS</p></div><span class="chip">${desktop ? 'Настольное приложение' : 'Браузерный предпросмотр'}</span></section>
     <section class="card data-settings"><div><h3>Настройки проекта</h3><p>Сохраните конфигурацию в файл или перенесите её на другой компьютер.</p></div><div class="button-group"><button class="button secondary" data-action="import-config">${icon('upload')} Импорт</button><button class="button secondary" data-action="export">${icon('download')} Экспорт</button></div></section>
     <section class="tip-card"><span class="tip-icon">${icon('leaf')}</span><div><h3>Анимации подстраиваются под вас</h3><p>Если в системе включено уменьшение движения, декоративные анимации автоматически отключаются.</p></div></section>`;
 }
 function render() {
-  app.innerHTML = `<div class="app-shell"><aside class="sidebar"><a class="brand" href="#" aria-label="Flow creator studio — главная"><span class="app-mark">${logo}</span><span class="brand-copy"><strong>Flow</strong><small>creator studio</small></span></a><div class="workspace-label">РАБОЧЕЕ ПРОСТРАНСТВО</div><nav aria-label="Основная навигация">${(Object.keys(labels) as Page[]).map(p => `<button class="nav-item ${page === p ? 'active' : ''}" data-page="${p}" ${page === p ? 'aria-current="page"' : ''}>${icon(navIcons[p])}<span>${labels[p]}</span>${p === 'dataset' ? `<span class="nav-count">${images.length}</span>` : p === 'training' && isRunning() ? '<span class="live-dot running"></span>' : ''}</button>`).join('')}</nav><div class="sidebar-bottom"><div class="local-card"><span class="local-symbol">${icon('cpu')}</span><div><strong>Ваше пространство</strong><small>${desktop ? 'Работаем локально' : 'Предпросмотр интерфейса'}</small></div><span class="live-dot"></span></div><button class="sidebar-help" data-action="help">${icon('book')} Коротко о LoRA ${icon('arrow')}</button><span class="sidebar-version">СОЗДАНО ДЛЯ ВАШИХ ИДЕЙ <span>v0.2</span></span></div></aside>
+  app.innerHTML = `<div class="app-shell"><aside class="sidebar"><a class="brand" href="#" aria-label="Flow creator studio — главная"><span class="app-mark">${logo}</span><span class="brand-copy"><strong>Flow</strong><small>creator studio</small></span></a><div class="workspace-label">РАБОЧЕЕ ПРОСТРАНСТВО</div><nav aria-label="Основная навигация">${(Object.keys(labels) as Page[]).map(p => `<button class="nav-item ${page === p ? 'active' : ''}" data-page="${p}" ${page === p ? 'aria-current="page"' : ''}>${icon(navIcons[p])}<span>${labels[p]}</span>${p === 'dataset' ? `<span class="nav-count">${images.length}</span>` : p === 'training' && isRunning() ? '<span class="live-dot running"></span>' : ''}</button>`).join('')}</nav><div class="sidebar-bottom"><div class="local-card"><span class="local-symbol">${icon('cpu')}</span><div><strong>Ваше пространство</strong><small>${desktop ? 'Работаем локально' : 'Предпросмотр интерфейса'}</small></div><span class="live-dot"></span></div><button class="sidebar-help" data-action="help">${icon('book')} Коротко о LoRA ${icon('arrow')}</button><span class="sidebar-version">СОЗДАНО ДЛЯ ВАШИХ ИДЕЙ <span>v0.3</span></span></div></aside>
     <div class="main-shell"><header class="topbar"><div class="breadcrumb"><span>Мои проекты</span>${icon('chevron')}<strong>${e(config.name)}</strong></div><div class="topbar-right"><span class="save-state">${icon('check')}<span id="save-status">Черновик сохранён</span></span><button class="avatar" title="Настройки приложения" data-page="settings">${logo}</button></div></header><main><div class="page-title-row"><span>${labels[page]}</span><span class="mode-badge">${desktop ? 'LOCAL STUDIO' : 'WEB PREVIEW'}</span></div><div class="page-content" id="page-content">${page === 'overview' ? overview() : page === 'dataset' ? dataset() : page === 'training' ? training() : settings()}</div><footer class="main-footer"><span>Меньше настроек. Больше творчества.</span><span>Flow creator studio <span class="footer-star">✦</span></span></footer></main></div></div><div id="toast" class="toast" role="status" aria-live="polite"></div><dialog id="modal"></dialog><input id="image-input" type="file" accept="image/png,image/jpeg,image/webp,.txt" multiple hidden><input id="config-input" type="file" accept="application/json,.json" hidden>`;
   bind();
 }
@@ -132,7 +137,8 @@ function bind() {
     const key = input.dataset.config as keyof Config;
     Object.assign(config, { [key]: typeof defaults[key] === 'number' ? Number(input.value) : input.value });
     save();
-    if (key === 'architecture' || key === 'name') render(); else updateRuntimePanel();
+    if (key === 'engineMode') { if (applyManagedEngine(config, engine)) save(); render(); }
+    else if (key === 'architecture' || key === 'name') render(); else updateRuntimePanel();
   }));
   document.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach(button => button.addEventListener('click', () => {
     const key = button.dataset.preset as Preset;
@@ -256,18 +262,19 @@ async function importConfig(file: File) {
     if (data.version !== 1 || !data.config || typeof data.config !== 'object') throw new Error('Неизвестный формат проекта.');
     const next = { ...defaults };
     for (const key of Object.keys(defaults) as (keyof Config)[]) if (typeof data.config[key] === typeof defaults[key]) Object.assign(next, { [key]: data.config[key] });
-    if (!['sdxl', 'sd15'].includes(next.architecture) || !(next.preset in presets) || !['fp16', 'bf16'].includes(next.precision)) throw new Error('Некорректные параметры проекта.');
+    if (!['sdxl', 'sd15'].includes(next.architecture) || !(next.preset in presets) || !['fp16', 'bf16'].includes(next.precision) || !['managed', 'external'].includes(next.engineMode)) throw new Error('Некорректные параметры проекта.');
+    if (data.config.engineMode === undefined && next.python && next.scriptsDir) next.engineMode = 'external';
     const numericErrors = validate(next, 1, true).filter(message => /эпох|ранг|rate|Повторы|Название|триггер/i.test(message));
     if (numericErrors.length) throw new Error(numericErrors.join(' '));
     // A native dataset is the source of truth: imported JSON must not silently
     // replace captions in memory without updating the actual training files.
     releasePreviews(); images = [];
-    config = next; save(); render(); toast('Проект импортирован. Загрузите папку датасета для обучения.');
+    config = next; applyManagedEngine(config, engine); save(); render(); toast('Проект импортирован. Загрузите папку датасета для обучения.');
   } catch (error) { toast(String(error), true); }
 }
 async function startTraining() {
   if (isRunning() || busy) return;
-  const errors = validate(config, images.length, desktop);
+  const errors = validate(config, images.length, desktop, engine);
   if (errors.length) { openModal(`<div class="modal-heading"><h2>Ещё немного подготовки</h2><button class="icon-button" data-close aria-label="Закрыть">${icon('close')}</button></div><p class="modal-description">Перед запуском нужно закончить эти шаги:</p><ul class="validation-list">${errors.map(error => `<li>${icon('info')}<span>${e(error)}</span></li>`).join('')}</ul><div class="modal-footer"><button class="button primary" data-close-action>Понятно ${icon('check')}</button></div>`).querySelector('[data-close-action]')?.addEventListener('click', () => document.querySelector<HTMLDialogElement>('#modal')!.close()); return; }
   busy = true; updateRuntimePanel();
   try {
@@ -293,7 +300,63 @@ async function pollRuntime() {
   finally { polling = false; }
 }
 function beginPolling() { if (!pollTimer) pollTimer = setInterval(() => void pollRuntime(), 1500); }
+function updateEnginePanel() {
+  const panel = document.querySelector('#engine-panel');
+  if (!panel) return;
+  const details = panel.querySelector<HTMLDetailsElement>('details');
+  const pre = panel.querySelector('pre');
+  const wasOpen = details?.open;
+  const scroll = pre?.scrollTop || 0;
+  const atBottom = !pre || pre.scrollHeight - pre.clientHeight - pre.scrollTop < 30;
+  panel.innerHTML = engineCard(engine, desktop, isRunning());
+  const nextDetails = panel.querySelector<HTMLDetailsElement>('details');
+  if (nextDetails && wasOpen !== undefined) nextDetails.open = wasOpen;
+  const nextPre = panel.querySelector('pre');
+  if (nextPre) nextPre.scrollTop = atBottom ? nextPre.scrollHeight : scroll;
+  panel.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(button => button.addEventListener('click', () => void action(button.dataset.action!)));
+}
+async function pollEngine() {
+  if (!desktop || enginePolling) return;
+  enginePolling = true;
+  try {
+    const before = engine.status;
+    engine = await invoke<EngineSnapshot>('get_engine_status');
+    const connected = applyManagedEngine(config, engine);
+    if (connected) save();
+    if (before !== engine.status && (page === 'overview' || page === 'settings' && config.engineMode === 'managed')) render();
+    else { updateEnginePanel(); updateRuntimePanel(); }
+    if (connected && page === 'training') {
+      const output = document.querySelector<HTMLInputElement>('[data-config="outputDir"]');
+      if (output && document.activeElement !== output) output.value = config.outputDir;
+    }
+    if (engine.status === 'installing') {
+      if (!engineTimer) engineTimer = setInterval(() => void pollEngine(), 1500);
+    } else if (engineTimer) { clearInterval(engineTimer); engineTimer = undefined; }
+    if (before === 'installing' && engine.status === 'installed') toast(engine.health?.cudaAvailable ? 'Kohya установлена. CUDA и пути готовы к обучению.' : 'Kohya установлена. Проверьте NVIDIA и драйвер CUDA в настройках.');
+    if (before === 'installing' && engine.status === 'failed') toast(engine.error || 'Установка не завершилась. Подробности в настройках.', true);
+  } catch (error) {
+    if (engineTimer) clearInterval(engineTimer); engineTimer = undefined;
+    engine = { ...engine, status: 'failed', stage: 'Не удалось проверить установку', error: String(error) };
+    updateEnginePanel(); toast(String(error), true);
+  } finally { enginePolling = false; }
+}
 async function action(name: string) {
+  if (name === 'install-engine') {
+    if (!desktop || isRunning() || busy || engine.status === 'installing') return;
+    busy = true;
+    try { engine = await invoke<EngineSnapshot>('install_engine'); render(); void pollEngine(); }
+    catch (error) { toast(String(error), true); }
+    finally { busy = false; }
+    return;
+  }
+  if (name === 'cancel-engine') {
+    if (busy) return;
+    busy = true;
+    try { engine = await invoke<EngineSnapshot>('cancel_engine_install'); updateEnginePanel(); void pollEngine(); }
+    catch (error) { toast(String(error), true); }
+    finally { busy = false; }
+    return;
+  }
   if (name === 'import') return importDataset();
   if (name === 'captions') return addCaptions();
   if (name === 'export') return exportConfig();
@@ -311,11 +374,12 @@ async function action(name: string) {
     finally { busy = false; render(); } return;
   }
   if (name === 'help') {
-    openModal(`<div class="modal-heading"><h2>Ваша первая LoRA</h2><button class="icon-button" data-close aria-label="Закрыть">${icon('close')}</button></div><div class="help-content"><p>LoRA — небольшое дополнение к базовой модели, которое учит её вашему персонажу, предмету или стилю.</p><ol><li><strong>Подготовьте изображения.</strong> Возьмите чёткие примеры с разным фоном и ракурсами.</li><li><strong>Добавьте подписи.</strong> Используйте один триггер и опишите содержимое каждого изображения.</li><li><strong>Выберите базовую модель.</strong> LoRA для SDXL работает с совместимыми моделями SDXL.</li><li><strong>Подключите Kohya.</strong> Укажите готовую среду и папку sd-scripts в настройках.</li><li><strong>Запустите обучение.</strong> Начните с профиля «Баланс» и оценивайте сохранённые версии LoRA.</li></ol><div class="notice">${icon('info')}<span>Обучение требует совместимой видеокарты и установленной среды Kohya. Flow creator studio не загружает и не устанавливает её автоматически.</span></div></div>`);
+    openModal(`<div class="modal-heading"><h2>Ваша первая LoRA</h2><button class="icon-button" data-close aria-label="Закрыть">${icon('close')}</button></div><div class="help-content"><p>LoRA — небольшое дополнение к базовой модели, которое учит её вашему персонажу, предмету или стилю.</p><ol><li><strong>Подготовьте изображения.</strong> Возьмите чёткие примеры с разным фоном и ракурсами.</li><li><strong>Добавьте подписи.</strong> Используйте один триггер и опишите содержимое каждого изображения.</li><li><strong>Выберите базовую модель.</strong> LoRA для SDXL работает с совместимыми моделями SDXL.</li><li><strong>Подключите Kohya.</strong> В настройках выберите автоматическую установку и нажмите «Установить Kohya». Пути подключатся сами.</li><li><strong>Запустите обучение.</strong> Начните с профиля «Баланс» и оценивайте сохранённые версии LoRA.</li></ol><div class="notice">${icon('info')}<span>Обучение требует совместимой видеокарты и установленной среды Kohya. Flow creator studio устанавливает среду в свою папку. Базовую модель и драйвер NVIDIA нужно подготовить отдельно.</span></div></div>`);
   }
 }
 render();
 if (desktop) void (async () => {
+  await pollEngine();
   await pollRuntime();
   if (isRunning()) beginPolling();
   if (config.datasetDir) {
