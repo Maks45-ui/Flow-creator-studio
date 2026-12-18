@@ -29,25 +29,15 @@ impl Integrations {
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Settings { preferences: Preferences, token_configured: bool, discord_status: String, application_id: &'static str }
+pub struct Settings { preferences: Preferences, discord_status: String, application_id: &'static str }
 #[tauri::command]
 pub fn get_integration_settings(state: tauri::State<'_, Integrations>) -> Result<Settings, String> {
-    Ok(Settings { preferences: state.preferences.lock().map_err(err)?.clone(), token_configured: crate::credentials::read()?.is_some(), discord_status: state.discord_status.lock().map_err(err)?.clone(), application_id: crate::discord::APPLICATION_ID })
+    Ok(Settings { preferences: state.preferences.lock().map_err(err)?.clone(), discord_status: state.discord_status.lock().map_err(err)?.clone(), application_id: crate::discord::APPLICATION_ID })
 }
 #[tauri::command]
 pub fn save_integration_preferences(app: tauri::AppHandle, state: tauri::State<'_, Integrations>, preferences: Preferences) -> Result<(), String> {
     use tauri::Manager;
     state.save(&app.path().app_local_data_dir().map_err(err)?, preferences)
-}
-#[tauri::command]
-pub fn save_update_token(token: String, state: tauri::State<'_, crate::updates::Updates>) -> Result<(), String> {
-    if state.is_busy() { return Err("Дождитесь завершения операции обновлятора.".into()); }
-    crate::credentials::save(&token)?; state.clear(); Ok(())
-}
-#[tauri::command]
-pub fn delete_update_token(state: tauri::State<'_, crate::updates::Updates>) -> Result<(), String> {
-    if state.is_busy() { return Err("Дождитесь завершения проверки или загрузки обновления.".into()); }
-    crate::credentials::delete()?; state.clear(); Ok(())
 }
 #[tauri::command]
 pub fn set_presence_context(page: String, architecture: String, state: tauri::State<'_, Integrations>) -> Result<(), String> {

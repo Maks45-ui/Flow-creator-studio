@@ -397,13 +397,14 @@ fn main() {
         .manage(integrations::Integrations::default())
         .manage(updates::Updates::default())
         .setup(|app| {
+            credentials::cleanup_legacy_token();
             app.state::<integrations::Integrations>().load(&app.path().app_local_data_dir()?);
             app.state::<updates::Updates>().clear();
             discord::start(app.handle().clone()); updates::start(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![scan_dataset, save_caption, check_engine, start_training, get_runtime, stop_training, get_engine_status, install_engine, cancel_engine_install, get_models, download_model, pause_model_download,
-            integrations::get_integration_settings, integrations::save_integration_preferences, integrations::save_update_token, integrations::delete_update_token, integrations::set_presence_context,
+            integrations::get_integration_settings, integrations::save_integration_preferences, integrations::set_presence_context,
             updates::get_update_status, updates::check_updates, updates::install_update])
         .build(tauri::generate_context!())
         .expect("Не удалось открыть Flow creator studio")

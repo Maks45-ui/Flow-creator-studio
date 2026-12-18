@@ -97,7 +97,7 @@ jobs:
             "$($hash.Hash.ToLowerInvariant())  $($_.Name)" | Add-Content -Path downloads/SHA256SUMS.txt -Encoding utf8
           }
 
-      - name: Publish signed private update
+      - name: Publish signed public update
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node .github/scripts/publish-release.mjs

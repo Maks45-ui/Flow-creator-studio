@@ -131,12 +131,12 @@ function settings() {
     <button class="button secondary" data-action="check-engine" ${busy || isRunning() ? 'disabled' : ''}>${icon('check')} Проверить подключение</button></section>`}
     ${appearance()}
     <div id="integration-settings">${integrationCards(integration, update, desktop, integrationLoaded, isRunning() || engine.status === 'installing' || transferring(models))}</div>
-    <section class="card data-settings"><div><h3>Flow creator studio · 0.5.0</h3><p>TypeScript · Rust · CSS</p></div><span class="chip">${desktop ? 'Настольное приложение' : 'Браузерный предпросмотр'}</span></section>
+    <section class="card data-settings"><div><h3>Flow creator studio · 0.6.0</h3><p>TypeScript · Rust · CSS</p></div><span class="chip">${desktop ? 'Настольное приложение' : 'Браузерный предпросмотр'}</span></section>
     <section class="card data-settings"><div><h3>Настройки проекта</h3><p>Сохраните конфигурацию в файл или перенесите её на другой компьютер.</p></div><div class="button-group"><button class="button secondary" data-action="import-config">${icon('upload')} Импорт</button><button class="button secondary" data-action="export">${icon('download')} Экспорт</button></div></section>
     <section class="tip-card"><span class="tip-icon">${icon('leaf')}</span><div><h3>Анимации подстраиваются под вас</h3><p>Если в системе включено уменьшение движения, декоративные анимации автоматически отключаются.</p></div></section>`;
 }
 function render() {
-  app.innerHTML = `<div class="app-shell"><aside class="sidebar"><a class="brand" href="#" aria-label="Flow creator studio — главная"><span class="app-mark">${logo}</span><span class="brand-copy"><strong>Flow</strong><small>creator studio</small></span></a><div class="workspace-label">РАБОЧЕЕ ПРОСТРАНСТВО</div><nav aria-label="Основная навигация">${(Object.keys(labels) as Page[]).map(p => `<button class="nav-item ${page === p ? 'active' : ''}" data-page="${p}" ${page === p ? 'aria-current="page"' : ''}>${icon(navIcons[p])}<span>${labels[p]}</span>${p === 'dataset' ? `<span class="nav-count">${images.length}</span>` : p === 'training' && isRunning() ? '<span class="live-dot running"></span>' : ''}</button>`).join('')}</nav><div class="sidebar-bottom"><div class="local-card"><span class="local-symbol">${icon('cpu')}</span><div><strong>Ваше пространство</strong><small>${desktop ? 'Работаем локально' : 'Предпросмотр интерфейса'}</small></div><span class="live-dot"></span></div><button class="sidebar-help" data-action="help">${icon('book')} Коротко о LoRA ${icon('arrow')}</button><span class="sidebar-version">СОЗДАНО ДЛЯ ВАШИХ ИДЕЙ <span>v0.5</span></span></div></aside>
+  app.innerHTML = `<div class="app-shell"><aside class="sidebar"><a class="brand" href="#" aria-label="Flow creator studio — главная"><span class="app-mark">${logo}</span><span class="brand-copy"><strong>Flow</strong><small>creator studio</small></span></a><div class="workspace-label">РАБОЧЕЕ ПРОСТРАНСТВО</div><nav aria-label="Основная навигация">${(Object.keys(labels) as Page[]).map(p => `<button class="nav-item ${page === p ? 'active' : ''}" data-page="${p}" ${page === p ? 'aria-current="page"' : ''}>${icon(navIcons[p])}<span>${labels[p]}</span>${p === 'dataset' ? `<span class="nav-count">${images.length}</span>` : p === 'training' && isRunning() ? '<span class="live-dot running"></span>' : ''}</button>`).join('')}</nav><div class="sidebar-bottom"><div class="local-card"><span class="local-symbol">${icon('cpu')}</span><div><strong>Ваше пространство</strong><small>${desktop ? 'Работаем локально' : 'Предпросмотр интерфейса'}</small></div><span class="live-dot"></span></div><button class="sidebar-help" data-action="help">${icon('book')} Коротко о LoRA ${icon('arrow')}</button><span class="sidebar-version">СОЗДАНО ДЛЯ ВАШИХ ИДЕЙ <span>v0.6</span></span></div></aside>
     <div class="main-shell"><header class="topbar"><div class="breadcrumb"><span>Мои проекты</span>${icon('chevron')}<strong>${e(config.name)}</strong></div><div class="topbar-right"><span class="save-state">${icon('check')}<span id="save-status">Черновик сохранён</span></span><button class="avatar" title="Настройки приложения" data-page="settings">${logo}</button></div></header><main><div class="page-title-row"><span>${labels[page]}</span><span class="mode-badge">${desktop ? 'LOCAL STUDIO' : 'WEB PREVIEW'}</span></div><div class="page-content" id="page-content">${page === 'overview' ? overview() : page === 'dataset' ? dataset() : page === 'training' ? training() : settings()}</div><footer class="main-footer"><span>Меньше настроек. Больше творчества.</span><span>Flow creator studio <span class="footer-star">✦</span></span></footer></main></div></div><div id="toast" class="toast" role="status" aria-live="polite"></div><dialog id="modal"></dialog><input id="image-input" type="file" accept="image/png,image/jpeg,image/webp,.txt" multiple hidden><input id="config-input" type="file" accept="application/json,.json" hidden>`;
   bind();
 }
@@ -345,12 +345,11 @@ function bindIntegrationPreferences() {
 function updateIntegrationPanel() {
   const panel = document.querySelector('#update-panel');
   if (panel) {
-    panel.innerHTML = updatePanel(update, integration.tokenConfigured, desktop, isRunning() || engine.status === 'installing' || transferring(models));
+    panel.innerHTML = updatePanel(update, desktop, isRunning() || engine.status === 'installing' || transferring(models));
     panel.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(button => button.addEventListener('click', () => void action(button.dataset.action!)));
   }
   const discord = document.querySelector('#discord-state'); if (discord) discord.textContent = integration.discordStatus;
-  const token = document.querySelector('#token-state'); if (token) token.textContent = integration.tokenConfigured ? 'Токен сохранён в Windows' : 'Требуется токен';
-  document.querySelectorAll<HTMLButtonElement>('[data-action="save-update-token"], [data-action="delete-update-token"]').forEach(button => { button.disabled = !desktop || updateBusy(update) || button.dataset.action === 'delete-update-token' && !integration.tokenConfigured; });
+
 }
 async function pollIntegrations() {
   if (!desktop || integrationPolling) return;
@@ -422,23 +421,6 @@ async function pollEngine() {
 }
 async function action(name: string) {
   if (updateApplying(update) && name !== 'help' && name !== 'export') { toast('Дождитесь завершения обновления приложения.'); return; }
-  if (name === 'save-update-token' || name === 'delete-update-token') {
-    if (!desktop || busy || updateBusy(update)) return;
-    busy = true;
-    const input = document.querySelector<HTMLInputElement>('#update-token');
-    try {
-      if (name === 'save-update-token') { const token = input?.value.trim() || ''; if (!token) throw new Error('Вставьте GitHub-токен в поле выше.'); await invoke('save_update_token', { token }); }
-      else await invoke('delete_update_token');
-      if (input) input.value = '';
-      await pollIntegrations(); updateIntegrationPanel(); toast(name === 'save-update-token' ? 'Токен сохранён в Windows.' : 'Токен удалён.');
-      if (name === 'save-update-token' && integration.preferences.autoCheckUpdates) {
-        update = { ...update, status: 'checking', error: null }; updateIntegrationPanel();
-        update = await invoke<UpdateSnapshot>('check_updates'); updateIntegrationPanel();
-      }
-    } catch (error) { toast(String(error), true); }
-    finally { busy = false; }
-    return;
-  }
   if (name === 'check-updates' || name === 'install-update') {
     if (!desktop || busy || updateBusy(update)) return;
     busy = true;
