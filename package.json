@@ -14,7 +14,7 @@
     "dist:win": "tauri build --bundles nsis"
   },
   "dependencies": {
-    "@tauri-apps/api": "2.13.1",
+    "@tauri-apps/api": "2.13.0",
     "@tauri-apps/plugin-dialog": "2.9.0"
   },
   "devDependencies": {
