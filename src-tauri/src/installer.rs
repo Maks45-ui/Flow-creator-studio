@@ -340,7 +340,7 @@ except Exception as e:
     r['problem'] = str(e)
 print('FLOW_HEALTH=' + json.dumps(r))"#;
 fn parse_health(output: &str) -> Result<Health, String> {
-    output.lines().find_map(|line| line.strip_prefix("FLOW_HEALTH=")).ok_or("Среда не вернула результат проверки")
+    output.lines().find_map(|line| line.strip_prefix("FLOW_HEALTH=")).ok_or_else(|| "Среда не вернула результат проверки".to_string())
         .and_then(|json| serde_json::from_str(json).map_err(err))
 }
 
