@@ -1,0 +1,313 @@
+import './style.css';
+import { icon } from './icons';
+import { defaults, persist, presets, restore, validate, type Config, type DatasetImage, type Page, type Preset, type Runtime } from './model';
+
+const desktop = '__TAURI_INTERNALS__' in window;
+const app = document.querySelector<HTMLDivElement>('#app')!;
+let config = restore();
+let page: Page = 'overview';
+let images: DatasetImage[] = [];
+let runtime: Runtime = { status: 'idle', logs: [], step: 0, total: 0 };
+let saving = false;
+let busy = false;
+let modalImage: DatasetImage | undefined;
+let polling = false;
+let pollTimer: ReturnType<typeof setInterval> | undefined;
+const e = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+const basename = (path: string) => path.split(/[\\/]/).pop() || path;
+const isRunning = () => runtime.status === 'running';
+const totalSteps = () => images.length * config.repeats * config.epochs;
+const labels: Record<Page, string> = { overview: 'Обзор проекта', dataset: 'Датасет', training: 'Обучение', settings: 'Настройки' };
+const navIcons: Record<Page, string> = { overview: 'grid', dataset: 'image', training: 'sliders', settings: 'cpu' };
+
+async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  const api = await import('@tauri-apps/api/core');
+  return api.invoke<T>(command, args);
+}
+function toast(message: string, error = false) {
+  const region = document.querySelector('#toast')!;
+  region.innerHTML = `${icon(error ? 'info' : 'check')}<span>${e(message)}</span>`;
+  region.className = `toast visible ${error ? 'error' : ''}`;
+  clearTimeout(Number(region.getAttribute('data-timer')));
+  const timer = window.setTimeout(() => region.classList.remove('visible'), 5000);
+  region.setAttribute('data-timer', String(timer));
+}
+function save() {
+  saving = persist(config);
+  const status = document.querySelector('#save-status');
+  if (status) status.textContent = saving ? 'Черновик сохранён' : 'Не удалось сохранить';
+}
+function navigate(next: Page) { page = next; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+function pathField(key: keyof Config, label: string, placeholder: string, kind = 'folder') {
+  return `<label class="field"><span>${label}</span><div class="path-input"><input data-config="${key}" value="${e(config[key])}" placeholder="${placeholder}" ${isRunning() ? 'disabled' : ''}><button type="button" data-browse="${key}" data-kind="${kind}" class="icon-button" title="Выбрать ${label.toLowerCase()}" ${isRunning() ? 'disabled' : ''}>${icon('folder')}</button></div></label>`;
+}
+function cover() {
+  return `<div class="sculpture" aria-hidden="true"><div class="sculpture-glow"></div><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit orbit-three"></div><div class="sculpture-core"></div><div class="float-dot dot-one"></div><div class="float-dot dot-two"></div><div class="art-caption">MAKE SOMETHING<br><b>ONLY YOU CAN.</b></div></div>`;
+}
+function readyChecklist() {
+  const steps = [
+    { title: 'Базовая модель', desc: config.model ? basename(config.model) : 'Выберите SDXL или SD 1.5', ready: !!config.model, page: 'training' },
+    { title: 'Ваши изображения', desc: images.length ? `${images.length} изображений · ${images.filter(i => i.caption.trim()).length} с подписью` : 'Добавьте свой первый датасет', ready: images.length > 0, page: 'dataset' },
+    { title: 'Движок обучения', desc: config.python && config.scriptsDir ? 'Среда указана · проверим при запуске' : 'Подключите установленный Kohya', ready: !!config.python && !!config.scriptsDir, page: 'settings' },
+  ];
+  return steps.map((s, i) => `<button class="checklist-item" data-page="${s.page}"><span class="step-number ${s.ready ? 'ready' : ''}">${s.ready ? icon('check') : `0${i + 1}`}</span><span><strong>${s.title}</strong><small>${e(s.desc)}</small></span>${icon('chevron')}</button>`).join('');
+}
+function imageCards(limit?: number) {
+  return images.slice(0, limit).map(img => `<button class="image-card" data-image="${e(img.name)}"><img src="${e(img.preview)}" alt="${e(img.name)}" loading="lazy"><span class="image-card-status ${img.caption.trim() ? 'captioned' : ''}" title="${img.caption.trim() ? 'Есть подпись' : 'Нет подписи'}">${icon(img.caption.trim() ? 'check' : 'plus')}</span><span class="image-card-label">${e(img.name)}</span></button>`).join('');
+}
+function overview() {
+  return `<section class="hero animate-in"><div class="hero-copy"><div class="eyebrow"><span class="little-star">✦</span> ВАША ИДЕЯ. ВАША МОДЕЛЬ.</div><h1>Научите модель<br>своему <em>видению.</em></h1><p>Превратите свои изображения в уникальную LoRA.<br class="desktop-break"> От первой идеи до собственного стиля.</p><button class="button primary" data-page="${images.length ? 'training' : 'dataset'}">${images.length ? 'Настроить обучение' : 'Добавить изображения'} ${icon('arrow')}</button><div class="hero-footnote">${icon('cpu')} Локально. Под вашим контролем.</div></div>${cover()}</section>
+    <div class="section-heading"><div><div class="eyebrow subtle">РАБОЧЕЕ ПРОСТРАНСТВО</div><h2>Всё начинается с проекта</h2></div><span class="chip">${icon('spark')} LoRA</span></div>
+    <div class="overview-columns"><section class="card project-card animate-in delay-1"><div class="card-heading"><h3>Подготовка к обучению</h3><span class="muted">3 шага</span></div>${readyChecklist()}<div class="card-footer">${icon('info')} Настройки сохраняются автоматически</div></section>
+    <section class="card recipe-card animate-in delay-2"><div class="card-heading"><h3>Профиль обучения</h3><button class="text-button" data-page="training">Изменить ${icon('arrow')}</button></div><div class="recipe-name"><span class="recipe-symbol">${icon('spark')}</span><div><strong>${presets[config.preset].title}</strong><small>${presets[config.preset].hint}</small></div></div><div class="recipe-stats"><div><small>Архитектура</small><strong>${config.architecture === 'sdxl' ? 'SDXL' : 'SD 1.5'}</strong></div><div><small>Ранг LoRA</small><strong>${config.rank}</strong></div><div><small>Эпохи</small><strong>${config.epochs}</strong></div></div><p class="micro">Пресет задаёт начальные параметры. Итог зависит от ваших изображений и базовой модели.</p></section></div>
+    <div class="section-heading compact"><div><h2>Ваш датасет <span class="count">${images.length}</span></h2></div><button class="text-button" data-page="dataset">Открыть датасет ${icon('arrow')}</button></div>
+    ${images.length ? `<div class="preview-grid">${imageCards(5)}<button class="add-card" data-action="import">${icon('plus')}<span>Добавить ещё</span></button></div>` : `<button class="empty-dataset" data-action="import"><span class="empty-icon">${icon('image')}</span><span><strong>Место для вашей коллекции</strong><small>Портреты, иллюстрации, предметы — начните с изображений</small></span><span class="button secondary">${icon('plus')} Добавить</span></button>`}`;
+}
+function dataset() {
+  return `<div class="page-intro animate-in"><div class="eyebrow subtle">01 / ВАШ МАТЕРИАЛ</div><h1>Хорошая LoRA начинается<br>с <em>хороших изображений.</em></h1><p>Добавьте разные ракурсы и опишите то, чему должна научиться модель.</p></div>
+    <div class="dataset-toolbar"><div class="segmented"><span class="selected">Все изображения <b>${images.length}</b></span><span>С подписью <b>${images.filter(i => i.caption.trim()).length}</b></span></div><button class="button secondary" data-action="captions" ${!images.length || isRunning() ? 'disabled' : ''}>${icon('spark')} Добавить триггер</button></div>
+    <button class="dropzone ${busy ? 'loading' : ''}" id="dropzone" data-action="import" ${isRunning() || busy ? 'disabled' : ''}><span class="upload-symbol">${icon('upload')}</span><strong>${busy ? 'Загружаем изображения…' : desktop ? 'Выберите папку с изображениями' : 'Перетащите сюда изображения'}</strong><span>${desktop ? 'Изображения и подписи .txt читаются из одной папки' : 'или нажмите, чтобы выбрать файлы · JPG, PNG, WebP'}</span><span class="dropzone-tag">${desktop ? 'Локальный датасет' : 'Предпросмотр в браузере'}</span></button>
+    ${!desktop ? `<div class="notice">${icon('info')}<span>В браузере изображения доступны до перезагрузки страницы. Для обучения и сохранения подписей в папку откройте настольную версию.</span></div>` : ''}
+    ${images.length ? `<div class="dataset-grid">${imageCards()}</div>` : `<div class="dataset-empty"><span>✧</span><h3>Здесь появится ваша коллекция</h3><p>Используйте чёткие изображения без водяных знаков.<br>Разнообразие фона и композиции помогает обучению.</p></div>`}
+    <div class="tip-card"><span class="tip-icon">${icon('book')}</span><div><h3>Подписи помогают модели понять ваш замысел</h3><p>Нажмите на изображение, чтобы изменить подпись. Например: <code>${e(config.trigger)}, portrait, soft light, outdoors</code>.</p></div></div>`;
+}
+function trainingForm() {
+  return `<section class="card form-card"><div class="card-heading"><h3>${icon('sliders')} Параметры LoRA</h3><span class="chip small">Автосохранение</span></div><fieldset ${isRunning() ? 'disabled' : ''}>
+    <div class="form-row"><label class="field"><span>Название LoRA</span><input data-config="name" value="${e(config.name)}" maxlength="80" placeholder="Например, dreamy_portraits"></label><label class="field"><span>Триггер</span><input data-config="trigger" value="${e(config.trigger)}" placeholder="my_style"><small>Слово для вызова стиля в промпте</small></label></div>
+    <label class="field"><span>Базовая архитектура</span><select data-config="architecture"><option value="sdxl" ${config.architecture === 'sdxl' ? 'selected' : ''}>Stable Diffusion XL · 1024 px</option><option value="sd15" ${config.architecture === 'sd15' ? 'selected' : ''}>Stable Diffusion 1.5 · 512 px</option></select><small>Архитектура должна совпадать с выбранной моделью.</small></label>
+    ${pathField('model', 'Базовая модель', 'Путь к файлу .safetensors', 'model')}
+    <div class="form-divider"></div><label class="field-label">Профиль обучения</label><div class="presets">${(Object.entries(presets) as [Preset, typeof presets[Preset]][]).map(([key, p]) => `<button type="button" class="preset ${config.preset === key ? 'active' : ''}" data-preset="${key}" aria-pressed="${config.preset === key}">${icon(p.icon)}<strong>${p.title}</strong><small>${p.hint}</small>${config.preset === key ? `<span class="preset-check">${icon('check')}</span>` : ''}</button>`).join('')}</div>
+    <div class="form-row"><label class="field"><span>Эпохи <span class="field-hint">1–100</span></span><input data-config="epochs" type="number" min="1" max="100" step="1" value="${config.epochs}"></label><label class="field"><span>Ранг LoRA</span><select data-config="rank">${[16, 32, 64, 128].map(n => `<option ${config.rank === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+    <details class="advanced"><summary>Дополнительные параметры ${icon('sliders')}</summary><div class="form-row"><label class="field"><span>Learning rate</span><input data-config="learningRate" type="number" min="0.000001" max="0.01" step="0.00001" value="${config.learningRate}"></label><label class="field"><span>Повторы изображения</span><input data-config="repeats" type="number" min="1" max="100" step="1" value="${config.repeats}"></label></div><label class="field"><span>Точность</span><select data-config="precision"><option ${config.precision === 'fp16' ? 'selected' : ''}>fp16</option><option ${config.precision === 'bf16' ? 'selected' : ''}>bf16</option></select><small>bf16 требует поддержки со стороны видеокарты.</small></label></details>
+    ${pathField('outputDir', 'Папка для результата', 'Куда сохранить готовую LoRA')}
+    </fieldset></section>`;
+}
+function training() {
+  return `<div class="page-intro animate-in"><div class="eyebrow subtle">02 / ОТ ИДЕИ К МОДЕЛИ</div><h1>Маленькая модель.<br><em>Большие возможности.</em></h1><p>Выберите основу, задайте параметры и дайте идее обрести форму.</p></div><div class="training-layout"><div>${trainingForm()}</div><div class="training-aside"><div id="runtime-panel">${runtimePanel()}</div><section class="card output-note"><span class="note-symbol">${icon('folder')}</span><h3>Ваша LoRA — ваш результат</h3><p>Модель сохранится в формате <code>.safetensors</code>. Её можно использовать с совместимой базовой моделью в ComfyUI или другом интерфейсе.</p><button class="text-button" data-action="export">Экспорт настроек ${icon('download')}</button></section></div></div>`;
+}
+function runtimePanel() {
+  const progress = runtime.total ? Math.min(100, Math.floor(runtime.step / runtime.total * 100)) : 0;
+  const status = { idle: 'Готовим к запуску', running: 'Идёт обучение', completed: 'Обучение завершено', failed: 'Обучение прервано ошибкой', stopped: 'Обучение остановлено' }[runtime.status];
+  const errors = validate(config, images.length, desktop);
+  const elapsed = runtime.startedAt ? Math.floor((Date.now() - runtime.startedAt) / 1000) : 0;
+  return `<section class="run-panel"><div class="run-topline"><span class="run-label">TRAINING SESSION</span><span class="live-dot ${isRunning() ? 'running' : ''}"></span></div><h3>${status}</h3><p>${isRunning() ? 'Можно следить за выводом движка ниже.' : runtime.status === 'completed' ? 'Проверьте файлы в папке результата.' : 'Каждый новый стиль начинается с первого шага.'}</p><div class="run-stats"><div><small>Изображений</small><strong>${images.length.toString().padStart(2, '0')}</strong></div><div><small>Шагов по плану</small><strong>${totalSteps().toLocaleString('ru')}</strong></div></div>
+    <div class="progress-info"><span>${isRunning() ? `${runtime.step} / ${runtime.total || '…'} шагов` : 'Прогресс обучения'}</span><span>${progress}%</span></div><div class="progress-track"><div style="width:${progress}%"></div></div>
+    ${elapsed && runtime.status !== 'idle' ? `<div class="elapsed">${icon('clock')} ${Math.floor(elapsed / 60)} мин ${elapsed % 60} сек с начала запуска</div>` : ''}
+    <button class="button ${isRunning() ? 'stop-button' : 'run-button'}" data-action="${isRunning() ? 'stop' : 'start'}" ${busy ? 'disabled' : ''}>${icon(isRunning() ? 'stop' : 'play')}${busy ? 'Подождите…' : isRunning() ? 'Остановить обучение' : 'Начать обучение'}${isRunning() ? '' : icon('arrow')}</button>
+    ${!isRunning() && errors.length ? `<div class="run-requirements">${icon('info')}<span>${e(errors[0])}</span></div>` : `<div class="run-requirements">${icon('check')}<span>${isRunning() ? 'Движок запущен на вашем компьютере' : 'Параметры готовы к проверке движком'}</span></div>`}</section>
+    <details class="logs" ${runtime.logs.length ? 'open' : ''}><summary>${icon('code')} Журнал обучения <span>${runtime.logs.length}</span></summary><pre>${e(runtime.logs.slice(-100).join('\n') || 'Здесь появится реальный вывод Kohya после запуска.')}</pre></details>`;
+}
+function settings() {
+  return `<div class="page-intro animate-in"><div class="eyebrow subtle">ПОД КАПОТОМ</div><h1>Всё нужное.<br><em>Ничего лишнего.</em></h1><p>Подключите среду обучения один раз — и возвращайтесь к творчеству.</p></div>
+    <div class="settings-layout"><section class="card form-card"><div class="card-heading"><h3>${icon('cpu')} Движок Kohya</h3><span class="chip small">Внешняя среда</span></div><p class="form-description">LoRA Studio использует установленный sd-scripts из Kohya. Укажите интерпретатор из его среды и папку со скриптами обучения.</p>
+    ${pathField('python', 'Интерпретатор среды Kohya', 'Например, C:\\kohya_ss\\.venv\\Scripts\\python.exe', 'executable')}
+    ${pathField('scriptsDir', 'Папка sd-scripts', 'Например, C:\\kohya_ss\\sd-scripts')}
+    <div class="notice">${icon('info')}<span>В папке должны находиться <code>train_network.py</code> и <code>sdxl_train_network.py</code>. Зависимости обучения должны быть установлены в выбранной среде.</span></div>
+    <button class="button secondary" data-action="check-engine" ${busy || isRunning() ? 'disabled' : ''}>${icon('check')} Проверить подключение</button></section>
+    <section class="card about-card"><span class="app-mark large">${icon('spark')}</span><h2>LoRA Studio<span>0.1.0</span></h2><p>Создавайте то,<br>что видите только вы.</p><div class="tech-stack"><span>TypeScript</span><span>Rust</span><span>CSS</span></div><div class="about-mode"><span class="live-dot"></span>${desktop ? 'Настольное приложение' : 'Браузерный предпросмотр'}</div></section></div>
+    <section class="card data-settings"><div><h3>Настройки проекта</h3><p>Сохраните конфигурацию в файл или перенесите её на другой компьютер.</p></div><div class="button-group"><button class="button secondary" data-action="import-config">${icon('upload')} Импорт</button><button class="button secondary" data-action="export">${icon('download')} Экспорт</button></div></section>
+    <section class="tip-card"><span class="tip-icon">${icon('leaf')}</span><div><h3>Анимации подстраиваются под вас</h3><p>Если в системе включено уменьшение движения, декоративные анимации автоматически отключаются.</p></div></section>`;
+}
+function render() {
+  app.innerHTML = `<div class="app-shell"><aside class="sidebar"><a class="brand" href="#" aria-label="LoRA Studio — главная"><span class="app-mark">${icon('spark')}</span><span>lora<span class="brand-light">studio</span><small>MAKE IT YOURS</small></span></a><div class="workspace-label">РАБОЧЕЕ ПРОСТРАНСТВО</div><nav aria-label="Основная навигация">${(Object.keys(labels) as Page[]).map(p => `<button class="nav-item ${page === p ? 'active' : ''}" data-page="${p}" ${page === p ? 'aria-current="page"' : ''}>${icon(navIcons[p])}<span>${labels[p]}</span>${p === 'dataset' ? `<span class="nav-count">${images.length}</span>` : p === 'training' && isRunning() ? '<span class="live-dot running"></span>' : ''}</button>`).join('')}</nav><div class="sidebar-bottom"><div class="local-card"><span class="local-symbol">${icon('cpu')}</span><div><strong>Ваше пространство</strong><small>${desktop ? 'Работаем локально' : 'Предпросмотр интерфейса'}</small></div><span class="live-dot"></span></div><button class="sidebar-help" data-action="help">${icon('book')} Коротко о LoRA ${icon('arrow')}</button><span class="sidebar-version">СОЗДАНО ДЛЯ ВАШИХ ИДЕЙ <span>v0.1</span></span></div></aside>
+    <div class="main-shell"><header class="topbar"><div class="breadcrumb"><span>Мои проекты</span>${icon('chevron')}<strong>${e(config.name)}</strong></div><div class="topbar-right"><span class="save-state">${icon('check')}<span id="save-status">Черновик сохранён</span></span><button class="avatar" title="Настройки приложения" data-page="settings">LS</button></div></header><main><div class="page-title-row"><span>${labels[page]}</span><span class="mode-badge">${desktop ? 'LOCAL STUDIO' : 'WEB PREVIEW'}</span></div><div class="page-content" id="page-content">${page === 'overview' ? overview() : page === 'dataset' ? dataset() : page === 'training' ? training() : settings()}</div><footer class="main-footer"><span>Меньше настроек. Больше творчества.</span><span>LoRA Studio <span class="footer-star">✦</span></span></footer></main></div></div><div id="toast" class="toast" role="status" aria-live="polite"></div><dialog id="modal"></dialog><input id="image-input" type="file" accept="image/png,image/jpeg,image/webp,.txt" multiple hidden><input id="config-input" type="file" accept="application/json,.json" hidden>`;
+  bind();
+}
+function bind() {
+  document.querySelector('.brand')?.addEventListener('click', event => { event.preventDefault(); navigate('overview'); });
+  document.querySelectorAll<HTMLButtonElement>('[data-page]').forEach(button => button.addEventListener('click', () => navigate(button.dataset.page as Page)));
+  document.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-config]').forEach(input => input.addEventListener('change', () => {
+    const key = input.dataset.config as keyof Config;
+    Object.assign(config, { [key]: typeof defaults[key] === 'number' ? Number(input.value) : input.value });
+    save();
+    if (key === 'architecture' || key === 'name') render(); else updateRuntimePanel();
+  }));
+  document.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach(button => button.addEventListener('click', () => {
+    const key = button.dataset.preset as Preset;
+    config.preset = key; config.rank = presets[key].rank; config.epochs = presets[key].epochs; save(); render();
+  }));
+  document.querySelectorAll<HTMLButtonElement>('[data-browse]').forEach(button => button.addEventListener('click', () => void browse(button.dataset.browse as keyof Config, button.dataset.kind!)));
+  document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(button => button.addEventListener('click', () => void action(button.dataset.action!)));
+  document.querySelectorAll<HTMLButtonElement>('[data-image]').forEach(button => button.addEventListener('click', () => editImage(button.dataset.image!)));
+  document.querySelector<HTMLInputElement>('#image-input')?.addEventListener('change', event => { const input = event.target as HTMLInputElement; void importFiles(Array.from(input.files || [])); });
+  document.querySelector<HTMLInputElement>('#config-input')?.addEventListener('change', event => { const input = event.target as HTMLInputElement; if (input.files?.[0]) void importConfig(input.files[0]); });
+  const drop = document.querySelector('#dropzone');
+  drop?.addEventListener('dragover', event => { event.preventDefault(); drop.classList.add('drag-over'); });
+  drop?.addEventListener('dragleave', () => drop.classList.remove('drag-over'));
+  drop?.addEventListener('drop', event => { event.preventDefault(); drop.classList.remove('drag-over'); if (!isRunning() && !busy) { if (desktop) toast('Нажмите на область и выберите папку датасета.'); else void importFiles(Array.from((event as DragEvent).dataTransfer?.files || [])); } });
+}
+async function browse(key: keyof Config, kind: string) {
+  if (!desktop) { toast('Выбор путей доступен в настольной версии. В браузере путь можно ввести вручную.'); return; }
+  try {
+    const { open } = await import('@tauri-apps/plugin-dialog');
+    const chosen = await open({ directory: kind === 'folder', multiple: false, filters: kind === 'model' ? [{ name: 'Stable Diffusion', extensions: ['safetensors', 'ckpt'] }] : undefined });
+    if (typeof chosen === 'string') { Object.assign(config, { [key]: chosen }); save(); render(); }
+  } catch (error) { toast(String(error), true); }
+}
+async function importDataset() {
+  if (isRunning() || busy) return;
+  if (!desktop) { document.querySelector<HTMLInputElement>('#image-input')?.click(); return; }
+  try {
+    const { open } = await import('@tauri-apps/plugin-dialog');
+    const dir = await open({ directory: true, multiple: false, title: 'Папка с изображениями и подписями' });
+    if (typeof dir !== 'string') return;
+    busy = true; render();
+    const imported = await invoke<DatasetImage[]>('scan_dataset', { dir });
+    releasePreviews(); images = imported; config.datasetDir = dir; save();
+    page = 'dataset'; toastAfterRender(`Загружено изображений: ${images.length}`);
+  } catch (error) { toastAfterRender(String(error), true); }
+  finally { busy = false; render(); }
+}
+function toastAfterRender(message: string, error = false) { window.setTimeout(() => toast(message, error), 0); }
+function releasePreviews() { images.forEach(img => { if (img.preview.startsWith('blob:')) URL.revokeObjectURL(img.preview); }); }
+async function importFiles(files: File[]) {
+  if (busy || isRunning()) return;
+  busy = true; render();
+  let rejected = 0;
+  const imported: DatasetImage[] = [];
+  try {
+    const captions = new Map<string, string>();
+    for (const file of files.filter(f => /\.txt$/i.test(f.name))) {
+      if (file.size <= 65536) captions.set(file.name.replace(/\.txt$/i, ''), await file.text());
+    }
+    for (const file of files.filter(f => /\.(png|jpe?g|webp)$/i.test(f.name))) {
+      if (file.size > 30 * 1024 * 1024 || images.length + imported.length >= 200) { rejected++; continue; }
+      const preview = URL.createObjectURL(file);
+      try {
+        const bitmap = await createImageBitmap(file);
+        imported.push({ name: file.name, preview, caption: captions.get(file.name.replace(/\.[^.]+$/, '')) || '', width: bitmap.width, height: bitmap.height }); bitmap.close();
+      } catch { rejected++; URL.revokeObjectURL(preview); }
+    }
+    const existing = new Set(images.map(i => i.name));
+    imported.forEach(img => { if (existing.has(img.name)) URL.revokeObjectURL(img.preview); else { images.push(img); existing.add(img.name); } });
+    images.forEach(img => { const caption = captions.get(img.name.replace(/\.[^.]+$/, '')); if (caption !== undefined) img.caption = caption; });
+    page = 'dataset';
+    toastAfterRender(rejected ? `Добавлено ${imported.length}. Пропущено ${rejected}: файл повреждён, больше 30 МБ или достигнут лимит 200.` : `В датасете ${images.length} изображений`);
+  } catch (error) { toastAfterRender(String(error), true); }
+  finally { busy = false; render(); }
+}
+function openModal(html: string) {
+  const dialog = document.querySelector<HTMLDialogElement>('#modal')!;
+  dialog.innerHTML = html;
+  dialog.showModal();
+  dialog.querySelector('[data-close]')?.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', event => { if (event.target === dialog) { const rect = dialog.getBoundingClientRect(); const ev = event as MouseEvent; if (ev.clientX < rect.left || ev.clientX > rect.right || ev.clientY < rect.top || ev.clientY > rect.bottom) dialog.close(); } }, { once: true });
+  return dialog;
+}
+function editImage(name: string) {
+  const img = images.find(i => i.name === name); if (!img) return;
+  modalImage = img;
+  const dialog = openModal(`<div class="modal-heading"><h2>Подпись изображения</h2><button class="icon-button" data-close aria-label="Закрыть">${icon('close')}</button></div><div class="caption-editor"><img src="${e(img.preview)}" alt="${e(img.name)}"><div><span class="eyebrow subtle">${e(img.name)}</span><label class="field"><span>Что на изображении?</span><textarea id="caption" rows="6" maxlength="8000" ${isRunning() ? 'disabled' : ''} placeholder="${e(config.trigger)}, portrait, soft light…">${e(img.caption)}</textarea><small>Добавьте триггер и опишите отличительные детали.</small></label><button class="text-button" id="add-trigger" ${isRunning() ? 'disabled' : ''}>${icon('plus')} Добавить триггер</button></div></div><div class="modal-footer"><button class="text-button danger" id="remove-image" ${isRunning() ? 'disabled' : ''}>${icon('trash')} Убрать из проекта</button><button class="button primary" id="save-caption" ${isRunning() ? 'disabled' : ''}>${icon('check')} Сохранить</button></div>`);
+  dialog.querySelector('#add-trigger')?.addEventListener('click', () => { const input = dialog.querySelector<HTMLTextAreaElement>('#caption')!; input.value = withTrigger(input.value); });
+  dialog.querySelector('#save-caption')?.addEventListener('click', () => void (async () => {
+    const caption = dialog.querySelector<HTMLTextAreaElement>('#caption')!.value.trim();
+    try {
+      if (desktop) await invoke('save_caption', { dir: config.datasetDir, name: img.name, caption });
+      img.caption = caption; modalImage = undefined; dialog.close(); render(); toast(desktop ? 'Подпись сохранена в файл' : 'Подпись сохранена в этом сеансе');
+    } catch (error) { toast(String(error), true); }
+  })());
+  dialog.querySelector('#remove-image')?.addEventListener('click', () => {
+    if (desktop) { toast('Датасет берётся целиком из папки. Уберите файл из папки и загрузите её заново.', true); return; }
+    images = images.filter(i => i !== modalImage); URL.revokeObjectURL(img.preview); modalImage = undefined; dialog.close(); render(); toast('Изображение убрано из проекта');
+  });
+}
+function withTrigger(caption: string) {
+  const trigger = config.trigger.trim();
+  return !trigger || caption.split(',').some(part => part.trim() === trigger) ? caption : `${trigger}${caption.trim() ? ', ' + caption.trim() : ''}`;
+}
+async function addCaptions() {
+  if (!config.trigger.trim()) { toast('Сначала укажите триггер в параметрах обучения.', true); return; }
+  if (isRunning() || busy) return;
+  busy = true;
+  try {
+    for (const img of images) {
+      const caption = withTrigger(img.caption);
+      if (desktop) await invoke('save_caption', { dir: config.datasetDir, name: img.name, caption });
+      img.caption = caption;
+    }
+    render(); toast('Триггер добавлен к подписям');
+  } catch (error) { toast(String(error), true); }
+  finally { busy = false; }
+}
+function exportConfig() {
+  const data = { version: 1, config, captions: images.map(({ name, caption }) => ({ name, caption })) };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob); const a = document.createElement('a');
+  a.href = url; a.download = 'lora-studio-project.json'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  toast('Настройки экспортированы. Изображения остаются в вашей папке.');
+}
+async function importConfig(file: File) {
+  if (isRunning()) { toast('Дождитесь окончания обучения.', true); return; }
+  try {
+    if (file.size > 2_000_000) throw new Error('Файл проекта слишком большой.');
+    const data = JSON.parse(await file.text());
+    if (data.version !== 1 || !data.config || typeof data.config !== 'object') throw new Error('Неизвестный формат проекта.');
+    const next = { ...defaults };
+    for (const key of Object.keys(defaults) as (keyof Config)[]) if (typeof data.config[key] === typeof defaults[key]) Object.assign(next, { [key]: data.config[key] });
+    if (!['sdxl', 'sd15'].includes(next.architecture) || !(next.preset in presets) || !['fp16', 'bf16'].includes(next.precision)) throw new Error('Некорректные параметры проекта.');
+    const numericErrors = validate(next, 1, true).filter(message => /эпох|ранг|rate|Повторы|Название|триггер/i.test(message));
+    if (numericErrors.length) throw new Error(numericErrors.join(' '));
+    // A native dataset is the source of truth: imported JSON must not silently
+    // replace captions in memory without updating the actual training files.
+    releasePreviews(); images = [];
+    config = next; save(); render(); toast('Проект импортирован. Загрузите папку датасета для обучения.');
+  } catch (error) { toast(String(error), true); }
+}
+async function startTraining() {
+  if (isRunning() || busy) return;
+  const errors = validate(config, images.length, desktop);
+  if (errors.length) { openModal(`<div class="modal-heading"><h2>Ещё немного подготовки</h2><button class="icon-button" data-close aria-label="Закрыть">${icon('close')}</button></div><p class="modal-description">Перед запуском нужно закончить эти шаги:</p><ul class="validation-list">${errors.map(error => `<li>${icon('info')}<span>${e(error)}</span></li>`).join('')}</ul><div class="modal-footer"><button class="button primary" data-close-action>Понятно ${icon('check')}</button></div>`).querySelector('[data-close-action]')?.addEventListener('click', () => document.querySelector<HTMLDialogElement>('#modal')!.close()); return; }
+  busy = true; updateRuntimePanel();
+  try {
+    runtime = await invoke<Runtime>('start_training', { config });
+    beginPolling(); toast('Обучение запущено');
+  } catch (error) { toast(String(error), true); }
+  finally { busy = false; updateRuntimePanel(); }
+}
+function updateRuntimePanel() {
+  const panel = document.querySelector('#runtime-panel');
+  if (panel) { panel.innerHTML = runtimePanel(); panel.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(button => button.addEventListener('click', () => void action(button.dataset.action!))); }
+}
+async function pollRuntime() {
+  if (polling || !desktop) return;
+  polling = true;
+  try {
+    const oldStatus = runtime.status;
+    runtime = await invoke<Runtime>('get_runtime');
+    if (runtime.status !== oldStatus) { render(); if (runtime.status === 'completed') toast('Обучение завершено. Проверьте папку результата.'); }
+    else updateRuntimePanel();
+    if (!isRunning() && pollTimer) { clearInterval(pollTimer); pollTimer = undefined; }
+  } catch (error) { if (pollTimer) clearInterval(pollTimer); pollTimer = undefined; toast(`Не удалось получить состояние обучения: ${String(error)}`, true); }
+  finally { polling = false; }
+}
+function beginPolling() { if (!pollTimer) pollTimer = setInterval(() => void pollRuntime(), 1500); }
+async function action(name: string) {
+  if (name === 'import') return importDataset();
+  if (name === 'captions') return addCaptions();
+  if (name === 'export') return exportConfig();
+  if (name === 'import-config') { document.querySelector<HTMLInputElement>('#config-input')?.click(); return; }
+  if (name === 'start') return startTraining();
+  if (name === 'stop') {
+    try { runtime = await invoke<Runtime>('stop_training'); render(); toast('Обучение остановлено. Уже записанные файлы сохранены.'); }
+    catch (error) { toast(String(error), true); } return;
+  }
+  if (name === 'check-engine') {
+    if (!desktop) { toast('Проверка окружения доступна в настольном приложении.'); return; }
+    busy = true; render();
+    try { const result = await invoke<string>('check_engine', { python: config.python, scriptsDir: config.scriptsDir }); toastAfterRender(result); }
+    catch (error) { toastAfterRender(String(error), true); }
+    finally { busy = false; render(); } return;
+  }
+  if (name === 'help') {
+    openModal(`<div class="modal-heading"><h2>Ваша первая LoRA</h2><button class="icon-button" data-close aria-label="Закрыть">${icon('close')}</button></div><div class="help-content"><p>LoRA — небольшое дополнение к базовой модели, которое учит её вашему персонажу, предмету или стилю.</p><ol><li><strong>Подготовьте изображения.</strong> Возьмите чёткие примеры с разным фоном и ракурсами.</li><li><strong>Добавьте подписи.</strong> Используйте один триггер и опишите содержимое каждого изображения.</li><li><strong>Выберите базовую модель.</strong> LoRA для SDXL работает с совместимыми моделями SDXL.</li><li><strong>Подключите Kohya.</strong> Укажите готовую среду и папку sd-scripts в настройках.</li><li><strong>Запустите обучение.</strong> Начните с профиля «Баланс» и оценивайте сохранённые версии LoRA.</li></ol><div class="notice">${icon('info')}<span>Обучение требует совместимой видеокарты и установленной среды Kohya. LoRA Studio не загружает и не устанавливает её автоматически.</span></div></div>`);
+  }
+}
+render();
+if (desktop) void (async () => {
+  await pollRuntime();
+  if (isRunning()) beginPolling();
+  if (config.datasetDir) {
+    try { images = await invoke<DatasetImage[]>('scan_dataset', { dir: config.datasetDir }); render(); }
+    catch (error) { toast(`Не удалось восстановить датасет: ${String(error)}`, true); }
+  }
+})();

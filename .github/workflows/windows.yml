@@ -1,0 +1,86 @@
+name: Build Windows
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows x64
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Set up Rust
+        shell: pwsh
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustc --version
+
+      - name: Install frontend dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Build Windows installer
+        run: npm run dist:win -- --ci -- --locked
+
+      - name: Test Rust logic
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked --release
+
+      - name: Prepare downloads
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path downloads -Force | Out-Null
+          Copy-Item -LiteralPath src-tauri/target/release/lora-studio.exe -Destination downloads/Flow-Creator-Studio.exe
+          $installers = @(Get-ChildItem -Path src-tauri/target/release/bundle/nsis -Filter '*-setup.exe')
+          if ($installers.Count -ne 1) { throw 'Expected exactly one NSIS installer' }
+          Copy-Item -LiteralPath $installers[0].FullName -Destination downloads/Flow-Creator-Studio-Setup.exe
+          Copy-Item -LiteralPath WINDOWS.md -Destination downloads/START-HERE.md
+          Get-ChildItem downloads -Filter '*.exe' | ForEach-Object {
+            $hash = Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256
+            "$($hash.Hash.ToLowerInvariant())  $($_.Name)" | Add-Content -Path downloads/SHA256SUMS.txt -Encoding utf8
+          }
+
+      - name: Upload Windows downloads
+        uses: actions/upload-artifact@v7
+        with:
+          name: Flow-Creator-Studio-Windows-x64
+          path: downloads/*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Write download instructions
+        shell: pwsh
+        run: |
+          @'
+          ## Windows build ready
+
+          Download **Flow-Creator-Studio-Windows-x64** in the Artifacts section of this run.
+
+          - **Flow-Creator-Studio-Setup.exe** installs the app for the current Windows user.
+          - **Flow-Creator-Studio.exe** runs the app directly (WebView2 Runtime required).
+          - **SHA256SUMS.txt** contains checksums of both executables.
+
+          Rust, Node.js and Visual Studio are not needed to run the finished app.
+          Training still requires a configured external Kohya environment and a compatible model/GPU.
+          '@ | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding utf8
