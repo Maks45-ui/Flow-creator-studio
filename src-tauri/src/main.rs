@@ -2,6 +2,7 @@
 
 mod install_process;
 mod installer;
+mod models;
 
 use base64::Engine;
 use serde::{Deserialize, Serialize};
@@ -25,6 +26,8 @@ struct Config {
     trigger: String,
     architecture: String,
     model: String,
+    #[serde(default)]
+    model_id: String,
     dataset_dir: String,
     output_dir: String,
     python: String,
@@ -182,6 +185,19 @@ fn cancel_engine_install(installer: tauri::State<'_, installer::Installer>) -> R
 }
 
 #[tauri::command]
+fn get_models(app: tauri::AppHandle, models: tauri::State<'_, models::Downloader>) -> Result<models::Snapshot, String> {
+    models.snapshot(&app.path().app_local_data_dir().map_err(err)?)
+}
+#[tauri::command]
+fn download_model(id: String, app: tauri::AppHandle, models: tauri::State<'_, models::Downloader>) -> Result<models::Snapshot, String> {
+    models.start(app.path().app_local_data_dir().map_err(err)?, &id)
+}
+#[tauri::command]
+fn pause_model_download(models: tauri::State<'_, models::Downloader>) {
+    models.stop();
+}
+
+#[tauri::command]
 async fn check_engine(python: String, scripts_dir: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let (python, scripts) = engine_paths(&python, &scripts_dir)?;
@@ -280,6 +296,9 @@ fn start_training(mut config: Config, app: tauri::AppHandle, installer: tauri::S
         config.python = managed.python; config.scripts_dir = managed.scripts_dir;
         if config.output_dir.trim().is_empty() { config.output_dir = managed.output_dir; }
     } else if config.engine_mode != "external" { return Err("Неизвестный режим среды обучения.".into()); }
+    if !config.model_id.is_empty() {
+        config.model = models::selected_path(&app.path().app_local_data_dir().map_err(err)?, &config.model_id, &config.architecture)?.to_string_lossy().into();
+    }
     validate_config(&config)?;
     let (python, scripts) = engine_paths(&config.python, &config.scripts_dir)?;
     let dataset = canonical_dir(&config.dataset_dir)?;
@@ -365,12 +384,14 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(TrainingState::default())
         .manage(installer::Installer::default())
-        .invoke_handler(tauri::generate_handler![scan_dataset, save_caption, check_engine, start_training, get_runtime, stop_training, get_engine_status, install_engine, cancel_engine_install])
+        .manage(models::Downloader::default())
+        .invoke_handler(tauri::generate_handler![scan_dataset, save_caption, check_engine, start_training, get_runtime, stop_training, get_engine_status, install_engine, cancel_engine_install, get_models, download_model, pause_model_download])
         .build(tauri::generate_context!())
         .expect("Не удалось открыть Flow creator studio")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 app.state::<installer::Installer>().stop();
+                app.state::<models::Downloader>().stop();
                 let state = app.state::<TrainingState>();
                 if let Ok(mut slot) = state.child.lock() {
                     if let Some(child) = slot.as_mut() { let _ = child.kill(); let _ = child.wait(); }
@@ -383,7 +404,7 @@ fn main() {
 mod tests {
     use super::*;
     fn config() -> Config {
-        Config { engine_mode: "managed".into(), name: "Мой стиль".into(), trigger: "my_style".into(), architecture: "sdxl".into(), model: String::new(), dataset_dir: String::new(), output_dir: String::new(), python: String::new(), scripts_dir: String::new(), epochs: 10, rank: 32, learning_rate: 0.0001, repeats: 10, precision: "fp16".into() }
+        Config { engine_mode: "managed".into(), name: "Мой стиль".into(), trigger: "my_style".into(), architecture: "sdxl".into(), model: String::new(), model_id: String::new(), dataset_dir: String::new(), output_dir: String::new(), python: String::new(), scripts_dir: String::new(), epochs: 10, rank: 32, learning_rate: 0.0001, repeats: 10, precision: "fp16".into() }
     }
     #[test]
     fn paths_are_serialized_as_toml_strings() {

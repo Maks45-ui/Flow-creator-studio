@@ -3,6 +3,7 @@ import './flow-palettes.css';
 import './appearance.css';
 import { ThemeController, themes } from './theme';
 import { applyManagedEngine, engineCard, initialEngine, type EngineSnapshot } from './engine';
+import { chooseModel, syncModel, modelLibrary, initialModels, transferring, type ModelSnapshot } from './models';
 import { icon } from './icons';
 import { defaults, persist, presets, restore, validate, type Config, type DatasetImage, type Page, type Preset, type Runtime } from './model';
 
@@ -17,6 +18,10 @@ let runtime: Runtime = { status: 'idle', logs: [], step: 0, total: 0 };
 let engine: EngineSnapshot = { ...initialEngine, status: desktop ? 'checking' : 'not_installed' };
 let engineTimer: ReturnType<typeof setInterval> | undefined;
 let enginePolling = false;
+let models: ModelSnapshot = structuredClone(initialModels);
+let modelsLoaded = !desktop;
+let modelsPolling = false;
+let modelsTimer: ReturnType<typeof setInterval> | undefined;
 let saving = false;
 let busy = false;
 let modalImage: DatasetImage | undefined;
@@ -83,8 +88,8 @@ function dataset() {
 function trainingForm() {
   return `<section class="card form-card"><div class="card-heading"><h3>${icon('sliders')} Параметры LoRA</h3><span class="chip small">Автосохранение</span></div><fieldset ${isRunning() ? 'disabled' : ''}>
     <div class="form-row"><label class="field"><span>Название LoRA</span><input data-config="name" value="${e(config.name)}" maxlength="80" placeholder="Например, dreamy_portraits"></label><label class="field"><span>Триггер</span><input data-config="trigger" value="${e(config.trigger)}" placeholder="my_style"><small>Слово для вызова стиля в промпте</small></label></div>
-    <label class="field"><span>Базовая архитектура</span><select data-config="architecture"><option value="sdxl" ${config.architecture === 'sdxl' ? 'selected' : ''}>Stable Diffusion XL · 1024 px</option><option value="sd15" ${config.architecture === 'sd15' ? 'selected' : ''}>Stable Diffusion 1.5 · 512 px</option></select><small>Архитектура должна совпадать с выбранной моделью.</small></label>
-    ${pathField('model', 'Базовая модель', 'Путь к файлу .safetensors', 'model')}
+    <label class="field"><span>Базовая архитектура</span><select data-config="architecture"><option value="sdxl" ${config.architecture === 'sdxl' ? 'selected' : ''}>Stable Diffusion XL · 1024 px</option><option value="sd15" ${config.architecture === 'sd15' ? 'selected' : ''}>Stable Diffusion 1.5 · 512 px</option></select><small>Для моделей из библиотеки выбирается автоматически. Смена архитектуры отключит выбранную модель.</small></label>
+    <details class="advanced" ${!config.modelId && config.model ? 'open' : ''}><summary>Использовать свой файл ${icon('folder')}</summary><p class="engine-hint">Для своей модели выберите правильную архитектуру выше.</p>${pathField('model', 'Базовая модель', 'Путь к файлу .safetensors', 'model')}</details>
     <div class="form-divider"></div><label class="field-label">Профиль обучения</label><div class="presets">${(Object.entries(presets) as [Preset, typeof presets[Preset]][]).map(([key, p]) => `<button type="button" class="preset ${config.preset === key ? 'active' : ''}" data-preset="${key}" aria-pressed="${config.preset === key}">${icon(p.icon)}<strong>${p.title}</strong><small>${p.hint}</small>${config.preset === key ? `<span class="preset-check">${icon('check')}</span>` : ''}</button>`).join('')}</div>
     <div class="form-row"><label class="field"><span>Эпохи <span class="field-hint">1–100</span></span><input data-config="epochs" type="number" min="1" max="100" step="1" value="${config.epochs}"></label><label class="field"><span>Ранг LoRA</span><select data-config="rank">${[16, 32, 64, 128].map(n => `<option ${config.rank === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
     <details class="advanced"><summary>Дополнительные параметры ${icon('sliders')}</summary><div class="form-row"><label class="field"><span>Learning rate</span><input data-config="learningRate" type="number" min="0.000001" max="0.01" step="0.00001" value="${config.learningRate}"></label><label class="field"><span>Повторы изображения</span><input data-config="repeats" type="number" min="1" max="100" step="1" value="${config.repeats}"></label></div><label class="field"><span>Точность</span><select data-config="precision"><option ${config.precision === 'fp16' ? 'selected' : ''}>fp16</option><option ${config.precision === 'bf16' ? 'selected' : ''}>bf16</option></select><small>bf16 требует поддержки со стороны видеокарты.</small></label></details>
@@ -92,7 +97,7 @@ function trainingForm() {
     </fieldset></section>`;
 }
 function training() {
-  return `<div class="page-intro animate-in"><div class="eyebrow subtle">02 / ОТ ИДЕИ К МОДЕЛИ</div><h1>Маленькая модель.<br><em>Большие возможности.</em></h1><p>Выберите основу, задайте параметры и дайте идее обрести форму.</p></div><div class="training-layout"><div>${trainingForm()}</div><div class="training-aside"><div id="runtime-panel">${runtimePanel()}</div><section class="card output-note"><span class="note-symbol">${icon('folder')}</span><h3>Ваша LoRA — ваш результат</h3><p>Модель сохранится в формате <code>.safetensors</code>. Её можно использовать с совместимой базовой моделью в ComfyUI или другом интерфейсе.</p><button class="text-button" data-action="export">Экспорт настроек ${icon('download')}</button></section></div></div>`;
+  return `<div class="page-intro animate-in"><div class="eyebrow subtle">02 / ОТ ИДЕИ К МОДЕЛИ</div><h1>Маленькая модель.<br><em>Большие возможности.</em></h1><p>Выберите основу, задайте параметры и дайте идее обрести форму.</p></div><div class="training-layout"><div><div id="model-library">${modelLibrary(models, config.modelId, desktop, isRunning(), modelsLoaded)}</div>${trainingForm()}</div><div class="training-aside"><div id="runtime-panel">${runtimePanel()}</div><section class="card output-note"><span class="note-symbol">${icon('folder')}</span><h3>Ваша LoRA — ваш результат</h3><p>Модель сохранится в формате <code>.safetensors</code>. Её можно использовать с совместимой базовой моделью в ComfyUI или другом интерфейсе.</p><button class="text-button" data-action="export">Экспорт настроек ${icon('download')}</button></section></div></div>`;
 }
 function runtimePanel() {
   const progress = runtime.total ? Math.min(100, Math.floor(runtime.step / runtime.total * 100)) : 0;
@@ -119,12 +124,12 @@ function settings() {
     <div class="notice">${icon('info')}<span>В папке должны находиться <code>train_network.py</code> и <code>sdxl_train_network.py</code>. Зависимости обучения должны быть установлены в выбранной среде.</span></div>
     <button class="button secondary" data-action="check-engine" ${busy || isRunning() ? 'disabled' : ''}>${icon('check')} Проверить подключение</button></section>`}
     ${appearance()}
-    <section class="card data-settings"><div><h3>Flow creator studio · 0.3.0</h3><p>TypeScript · Rust · CSS</p></div><span class="chip">${desktop ? 'Настольное приложение' : 'Браузерный предпросмотр'}</span></section>
+    <section class="card data-settings"><div><h3>Flow creator studio · 0.4.0</h3><p>TypeScript · Rust · CSS</p></div><span class="chip">${desktop ? 'Настольное приложение' : 'Браузерный предпросмотр'}</span></section>
     <section class="card data-settings"><div><h3>Настройки проекта</h3><p>Сохраните конфигурацию в файл или перенесите её на другой компьютер.</p></div><div class="button-group"><button class="button secondary" data-action="import-config">${icon('upload')} Импорт</button><button class="button secondary" data-action="export">${icon('download')} Экспорт</button></div></section>
     <section class="tip-card"><span class="tip-icon">${icon('leaf')}</span><div><h3>Анимации подстраиваются под вас</h3><p>Если в системе включено уменьшение движения, декоративные анимации автоматически отключаются.</p></div></section>`;
 }
 function render() {
-  app.innerHTML = `<div class="app-shell"><aside class="sidebar"><a class="brand" href="#" aria-label="Flow creator studio — главная"><span class="app-mark">${logo}</span><span class="brand-copy"><strong>Flow</strong><small>creator studio</small></span></a><div class="workspace-label">РАБОЧЕЕ ПРОСТРАНСТВО</div><nav aria-label="Основная навигация">${(Object.keys(labels) as Page[]).map(p => `<button class="nav-item ${page === p ? 'active' : ''}" data-page="${p}" ${page === p ? 'aria-current="page"' : ''}>${icon(navIcons[p])}<span>${labels[p]}</span>${p === 'dataset' ? `<span class="nav-count">${images.length}</span>` : p === 'training' && isRunning() ? '<span class="live-dot running"></span>' : ''}</button>`).join('')}</nav><div class="sidebar-bottom"><div class="local-card"><span class="local-symbol">${icon('cpu')}</span><div><strong>Ваше пространство</strong><small>${desktop ? 'Работаем локально' : 'Предпросмотр интерфейса'}</small></div><span class="live-dot"></span></div><button class="sidebar-help" data-action="help">${icon('book')} Коротко о LoRA ${icon('arrow')}</button><span class="sidebar-version">СОЗДАНО ДЛЯ ВАШИХ ИДЕЙ <span>v0.3</span></span></div></aside>
+  app.innerHTML = `<div class="app-shell"><aside class="sidebar"><a class="brand" href="#" aria-label="Flow creator studio — главная"><span class="app-mark">${logo}</span><span class="brand-copy"><strong>Flow</strong><small>creator studio</small></span></a><div class="workspace-label">РАБОЧЕЕ ПРОСТРАНСТВО</div><nav aria-label="Основная навигация">${(Object.keys(labels) as Page[]).map(p => `<button class="nav-item ${page === p ? 'active' : ''}" data-page="${p}" ${page === p ? 'aria-current="page"' : ''}>${icon(navIcons[p])}<span>${labels[p]}</span>${p === 'dataset' ? `<span class="nav-count">${images.length}</span>` : p === 'training' && isRunning() ? '<span class="live-dot running"></span>' : ''}</button>`).join('')}</nav><div class="sidebar-bottom"><div class="local-card"><span class="local-symbol">${icon('cpu')}</span><div><strong>Ваше пространство</strong><small>${desktop ? 'Работаем локально' : 'Предпросмотр интерфейса'}</small></div><span class="live-dot"></span></div><button class="sidebar-help" data-action="help">${icon('book')} Коротко о LoRA ${icon('arrow')}</button><span class="sidebar-version">СОЗДАНО ДЛЯ ВАШИХ ИДЕЙ <span>v0.4</span></span></div></aside>
     <div class="main-shell"><header class="topbar"><div class="breadcrumb"><span>Мои проекты</span>${icon('chevron')}<strong>${e(config.name)}</strong></div><div class="topbar-right"><span class="save-state">${icon('check')}<span id="save-status">Черновик сохранён</span></span><button class="avatar" title="Настройки приложения" data-page="settings">${logo}</button></div></header><main><div class="page-title-row"><span>${labels[page]}</span><span class="mode-badge">${desktop ? 'LOCAL STUDIO' : 'WEB PREVIEW'}</span></div><div class="page-content" id="page-content">${page === 'overview' ? overview() : page === 'dataset' ? dataset() : page === 'training' ? training() : settings()}</div><footer class="main-footer"><span>Меньше настроек. Больше творчества.</span><span>Flow creator studio <span class="footer-star">✦</span></span></footer></main></div></div><div id="toast" class="toast" role="status" aria-live="polite"></div><dialog id="modal"></dialog><input id="image-input" type="file" accept="image/png,image/jpeg,image/webp,.txt" multiple hidden><input id="config-input" type="file" accept="application/json,.json" hidden>`;
   bind();
 }
@@ -135,10 +140,12 @@ function bind() {
   document.querySelectorAll<HTMLButtonElement>('[data-page]').forEach(button => button.addEventListener('click', () => navigate(button.dataset.page as Page)));
   document.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-config]').forEach(input => input.addEventListener('change', () => {
     const key = input.dataset.config as keyof Config;
+    if (key === 'model') config.modelId = '';
+    if (key === 'architecture' && config.modelId) { config.modelId = ''; config.model = ''; }
     Object.assign(config, { [key]: typeof defaults[key] === 'number' ? Number(input.value) : input.value });
     save();
     if (key === 'engineMode') { if (applyManagedEngine(config, engine)) save(); render(); }
-    else if (key === 'architecture' || key === 'name') render(); else updateRuntimePanel();
+    else if (key === 'architecture' || key === 'name' || key === 'model') render(); else updateRuntimePanel();
   }));
   document.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach(button => button.addEventListener('click', () => {
     const key = button.dataset.preset as Preset;
@@ -159,7 +166,7 @@ async function browse(key: keyof Config, kind: string) {
   try {
     const { open } = await import('@tauri-apps/plugin-dialog');
     const chosen = await open({ directory: kind === 'folder', multiple: false, filters: kind === 'model' ? [{ name: 'Stable Diffusion', extensions: ['safetensors', 'ckpt'] }] : undefined });
-    if (typeof chosen === 'string') { Object.assign(config, { [key]: chosen }); save(); render(); }
+    if (typeof chosen === 'string') { if (key === 'model') config.modelId = ''; Object.assign(config, { [key]: chosen }); save(); render(); }
   } catch (error) { toast(String(error), true); }
 }
 async function importDataset() {
@@ -269,7 +276,8 @@ async function importConfig(file: File) {
     // A native dataset is the source of truth: imported JSON must not silently
     // replace captions in memory without updating the actual training files.
     releasePreviews(); images = [];
-    config = next; applyManagedEngine(config, engine); save(); render(); toast('Проект импортирован. Загрузите папку датасета для обучения.');
+    if (!['', 'sd15-base', 'sdxl-base'].includes(next.modelId)) throw new Error('Неизвестная базовая модель.');
+    config = next; applyManagedEngine(config, engine); syncModel(config, models); save(); render(); toast('Проект импортирован. Загрузите папку датасета для обучения.');
   } catch (error) { toast(String(error), true); }
 }
 async function startTraining() {
@@ -279,7 +287,7 @@ async function startTraining() {
   busy = true; updateRuntimePanel();
   try {
     runtime = await invoke<Runtime>('start_training', { config });
-    beginPolling(); toast('Обучение запущено');
+    beginPolling(); render(); toast('Обучение запущено');
   } catch (error) { toast(String(error), true); }
   finally { busy = false; updateRuntimePanel(); }
 }
@@ -315,6 +323,36 @@ function updateEnginePanel() {
   if (nextPre) nextPre.scrollTop = atBottom ? nextPre.scrollHeight : scroll;
   panel.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(button => button.addEventListener('click', () => void action(button.dataset.action!)));
 }
+function updateModelLibrary() {
+  const panel = document.querySelector('#model-library');
+  if (panel) {
+    panel.innerHTML = modelLibrary(models, config.modelId, desktop, isRunning(), modelsLoaded);
+    panel.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(button => button.addEventListener('click', () => void action(button.dataset.action!)));
+  }
+}
+async function pollModels() {
+  if (!desktop || modelsPolling) return;
+  modelsPolling = true;
+  try {
+    const before = models.transfer.status;
+    models = await invoke<ModelSnapshot>('get_models'); modelsLoaded = true;
+    if (!isRunning() && syncModel(config, models)) {
+      save();
+      if (page === 'overview') render();
+      const path = document.querySelector<HTMLInputElement>('[data-config="model"]');
+      if (path && document.activeElement !== path) path.value = config.model;
+    }
+    updateModelLibrary(); updateRuntimePanel();
+    if (transferring(models)) { if (!modelsTimer) modelsTimer = setInterval(() => void pollModels(), 1000); }
+    else if (modelsTimer) { clearInterval(modelsTimer); modelsTimer = undefined; }
+    if (['downloading', 'verifying', 'pausing'].includes(before) && models.transfer.status === 'completed') toast('Модель загружена и проверена. Можно настраивать обучение.');
+    if (before !== 'failed' && models.transfer.status === 'failed') toast(models.transfer.error || 'Не удалось скачать модель.', true);
+  } catch (error) {
+    modelsLoaded = false;
+    if (modelsTimer) { clearInterval(modelsTimer); modelsTimer = undefined; }
+    updateModelLibrary(); toast(`Не удалось проверить модели: ${String(error)}`, true);
+  } finally { modelsPolling = false; }
+}
 async function pollEngine() {
   if (!desktop || enginePolling) return;
   enginePolling = true;
@@ -341,6 +379,28 @@ async function pollEngine() {
   } finally { enginePolling = false; }
 }
 async function action(name: string) {
+  if (name === 'refresh-models') { await pollModels(); return; }
+  if (name.startsWith('choose-model:') || name.startsWith('download-model:')) {
+    if (!desktop || busy || isRunning() || transferring(models)) return;
+    const id = name.slice(name.indexOf(':') + 1);
+    if (!chooseModel(config, models, id)) return;
+    save(); render();
+    if (name.startsWith('download-model:')) {
+      busy = true;
+      try { models = await invoke<ModelSnapshot>('download_model', { id }); updateModelLibrary(); void pollModels(); }
+      catch (error) { toast(String(error), true); }
+      finally { busy = false; }
+    }
+    return;
+  }
+  if (name === 'pause-model') {
+    if (!desktop || busy || !transferring(models)) return;
+    busy = true;
+    try { await invoke('pause_model_download'); models.transfer.status = 'pausing'; updateModelLibrary(); void pollModels(); }
+    catch (error) { toast(String(error), true); }
+    finally { busy = false; }
+    return;
+  }
   if (name === 'install-engine') {
     if (!desktop || isRunning() || busy || engine.status === 'installing') return;
     busy = true;
@@ -374,11 +434,12 @@ async function action(name: string) {
     finally { busy = false; render(); } return;
   }
   if (name === 'help') {
-    openModal(`<div class="modal-heading"><h2>Ваша первая LoRA</h2><button class="icon-button" data-close aria-label="Закрыть">${icon('close')}</button></div><div class="help-content"><p>LoRA — небольшое дополнение к базовой модели, которое учит её вашему персонажу, предмету или стилю.</p><ol><li><strong>Подготовьте изображения.</strong> Возьмите чёткие примеры с разным фоном и ракурсами.</li><li><strong>Добавьте подписи.</strong> Используйте один триггер и опишите содержимое каждого изображения.</li><li><strong>Выберите базовую модель.</strong> LoRA для SDXL работает с совместимыми моделями SDXL.</li><li><strong>Подключите Kohya.</strong> В настройках выберите автоматическую установку и нажмите «Установить Kohya». Пути подключатся сами.</li><li><strong>Запустите обучение.</strong> Начните с профиля «Баланс» и оценивайте сохранённые версии LoRA.</li></ol><div class="notice">${icon('info')}<span>Обучение требует совместимой видеокарты и установленной среды Kohya. Flow creator studio устанавливает среду в свою папку. Базовую модель и драйвер NVIDIA нужно подготовить отдельно.</span></div></div>`);
+    openModal(`<div class="modal-heading"><h2>Ваша первая LoRA</h2><button class="icon-button" data-close aria-label="Закрыть">${icon('close')}</button></div><div class="help-content"><p>LoRA — небольшое дополнение к базовой модели, которое учит её вашему персонажу, предмету или стилю.</p><ol><li><strong>Подготовьте изображения.</strong> Возьмите чёткие примеры с разным фоном и ракурсами.</li><li><strong>Добавьте подписи.</strong> Используйте один триггер и опишите содержимое каждого изображения.</li><li><strong>Выберите базовую модель.</strong> LoRA для SDXL работает с совместимыми моделями SDXL.</li><li><strong>Подключите Kohya.</strong> В настройках выберите автоматическую установку и нажмите «Установить Kohya». Пути подключатся сами.</li><li><strong>Запустите обучение.</strong> Начните с профиля «Баланс» и оценивайте сохранённые версии LoRA.</li></ol><div class="notice">${icon('info')}<span>Обучение требует совместимой видеокарты и установленной среды Kohya. Flow creator studio устанавливает среду в свою папку. Базовую модель можно скачать в разделе «Обучение». Драйвер NVIDIA устанавливается отдельно.</span></div></div>`);
   }
 }
 render();
 if (desktop) void (async () => {
+  await pollModels();
   await pollEngine();
   await pollRuntime();
   if (isRunning()) beginPolling();

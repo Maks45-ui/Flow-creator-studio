@@ -6,6 +6,7 @@ export interface Config {
   trigger: string;
   architecture: 'sdxl' | 'sd15';
   model: string;
+  modelId: string;
   datasetDir: string;
   outputDir: string;
   python: string;
@@ -33,7 +34,7 @@ export interface Runtime {
 }
 export const defaults: Config = {
   engineMode: 'managed',
-  name: 'Моя первая LoRA', trigger: 'my_style', architecture: 'sdxl', model: '',
+  name: 'Моя первая LoRA', trigger: 'my_style', architecture: 'sdxl', model: '', modelId: '',
   datasetDir: '', outputDir: '', python: '', scriptsDir: '', preset: 'balanced',
   epochs: 10, rank: 32, learningRate: 0.0001, repeats: 10, precision: 'fp16',
 };
@@ -54,6 +55,7 @@ export function restore(): Config {
     if (!['fp16', 'bf16'].includes(c.precision)) c.precision = 'fp16';
     if (saved.engineMode === undefined && c.python && c.scriptsDir) c.engineMode = 'external';
     if (!['managed', 'external'].includes(c.engineMode)) c.engineMode = 'managed';
+    if (!['', 'sd15-base', 'sdxl-base'].includes(c.modelId)) { c.modelId = ''; c.model = ''; }
     return c;
   } catch { return { ...defaults }; }
 }

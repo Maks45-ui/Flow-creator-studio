@@ -1,6 +1,6 @@
 [package]
 name = "lora-studio"
-version = "0.3.0"
+version = "0.4.0"
 description = "A local LoRA training studio"
 edition = "2021"
 

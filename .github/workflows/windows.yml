@@ -61,6 +61,10 @@ jobs:
       - name: Test Rust logic
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked --release
 
+      - name: Verify base model downloads
+        timeout-minutes: 45
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked --release base_models_download_smoke -- --ignored --nocapture
+
       - name: Verify managed Kohya installation
         timeout-minutes: 45
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked --release managed_install_smoke -- --ignored --nocapture

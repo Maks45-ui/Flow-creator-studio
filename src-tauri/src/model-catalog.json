@@ -1,0 +1,24 @@
+[
+  {
+    "id": "sd15-base", "name": "Stable Diffusion 1.5", "architecture": "sd15",
+    "description": "512 px · исходные веса для дообучения (EMA + non-EMA)",
+    "fileName": "v1-5-pruned.safetensors", "size": 7703324286,
+    "sha256": "1a189f0be69d6106a48548e7626207dddd7042a418dbf372cefd05e0cdba61b6",
+    "url": "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5/resolve/451f4fe16113bff5a5d2269ed5ad43b0592e9a14/v1-5-pruned.safetensors",
+    "source": "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5",
+    "publisher": "Зеркало SD 1.5 на Hugging Face",
+    "license": "CreativeML Open RAIL-M",
+    "licenseUrl": "https://huggingface.co/spaces/CompVis/stable-diffusion-license"
+  },
+  {
+    "id": "sdxl-base", "name": "SDXL Base 1.0", "architecture": "sdxl",
+    "description": "1024 px · базовая модель от Stability AI",
+    "fileName": "sd_xl_base_1.0.safetensors", "size": 6938078334,
+    "sha256": "31e35c80fc4829d14f90153f4c74cd59c90b779f6afe05a74cd6120b893f7e5b",
+    "url": "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/462165984030d82259a11f4367a4eed129e94a7b/sd_xl_base_1.0.safetensors",
+    "source": "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0",
+    "publisher": "Stability AI",
+    "license": "CreativeML Open RAIL++-M",
+    "licenseUrl": "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/blob/462165984030d82259a11f4367a4eed129e94a7b/LICENSE.md"
+  }
+]
