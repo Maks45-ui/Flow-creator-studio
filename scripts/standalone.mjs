@@ -12,8 +12,7 @@ const assets = [
   ['assets/flow-logo.png', 'image/png'],
   ['assets/boykisser-wallpaper.jpg', 'image/jpeg'],
   ['assets/boykisser-click.mp3', 'audio/mpeg'],
-  ['fonts/InterVariable.woff2', 'font/woff2'],
-  ['fonts/InterVariable-Italic.woff2', 'font/woff2'],
+  ['fonts/OnestVariable.ttf', 'font/ttf'],
 ];
 for (const [path, mime] of assets) {
   const data = await readFile(new URL(`../dist/${path}`, import.meta.url));

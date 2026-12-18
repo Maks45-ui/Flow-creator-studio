@@ -24,7 +24,7 @@ if (release && !release.draft) {
   console.log(`Public release ${tag} is already published for this commit.`);
   process.exit(0);
 }
-const notes = `Flow creator studio ${version}\n\nОбновления без токена и входа в GitHub. Публичный канал с проверкой подписи и номера версии.\n\nСборка: ${process.env.GITHUB_SHA}`;
+const notes = `Flow creator studio ${version}\n\nШрифт Onest во всём интерфейсе: заголовки, меню, кнопки, формы и журналы. Полная кириллица, локальные файлы шрифта и единое оформление во всех темах.\n\nСборка: ${process.env.GITHUB_SHA}`;
 if (!release) release = await api('/releases', 'POST', { tag_name: tag, target_commitish: process.env.GITHUB_SHA, name: `Flow creator studio ${version}`, body: notes, draft: true, prerelease: false });
 async function upload(name, bytes, contentType = 'application/octet-stream') {
   const previous = release.assets?.find(asset => asset.name === name);

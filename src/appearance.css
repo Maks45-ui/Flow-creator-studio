@@ -1,6 +1,8 @@
 /* Layout is shared; Flow's original palettes supply all component colors. */
 :root { background: var(--bg); --purple: var(--accent); --purple-dark: var(--accent-hover); }
-body { background: var(--bg); color: var(--text); font-family: var(--font-ui); }
+body { background: var(--bg); color: var(--text); }
+body, button, input, select, textarea, pre, code, kbd, samp { font-family: var(--font-ui); }
+pre, code, .run-stats, .recipe-stats { font-variant-numeric: tabular-nums; }
 body, .sidebar, .topbar, .card, .hero, .run-panel, input, select, textarea, dialog {
   transition: background-color .22s ease, color .22s ease, border-color .22s ease;
 }
