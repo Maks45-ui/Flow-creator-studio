@@ -24,7 +24,7 @@ if (release && !release.draft) {
   console.log(`Public release ${tag} is already published for this commit.`);
   process.exit(0);
 }
-const notes = `Flow creator studio ${version}\n\nШрифт Onest во всём интерфейсе: заголовки, меню, кнопки, формы и журналы. Полная кириллица, локальные файлы шрифта и единое оформление во всех темах.\n\nСборка: ${process.env.GITHUB_SHA}`;
+const notes = `Flow creator studio ${version}\n\nВыбор папки установки Kohya в настройках. Python, зависимости, кэш и временные загрузки размещаются в выбранной папке. Путь сохраняется после перезапуска, существующие установки обнаруживаются автоматически.\n\nСборка: ${process.env.GITHUB_SHA}`;
 if (!release) release = await api('/releases', 'POST', { tag_name: tag, target_commitish: process.env.GITHUB_SHA, name: `Flow creator studio ${version}`, body: notes, draft: true, prerelease: false });
 async function upload(name, bytes, contentType = 'application/octet-stream') {
   const previous = release.assets?.find(asset => asset.name === name);

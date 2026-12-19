@@ -62,3 +62,15 @@ test('installer logs are escaped and no package-install percentage is fabricated
   const cpu = engine.engineCard({ ...installed, health: { ...installed.health, cudaAvailable: false } }, true, false);
   assert.doesNotMatch(cpu, /Готово к обучению/); assert.match(cpu, /CUDA недоступна/);
 });
+
+test('installation folder is visible and cannot be changed while installing or training', () => {
+  const custom = { ...installed, installDirectory: 'D:/Мои модели/Kohya', defaultInstallDirectory: 'C:/Flow/engines' };
+  const html = engine.engineCard(custom, true, false);
+  assert.match(html, /D:\/Мои модели\/Kohya/);
+  assert.match(html, /data-action="choose-engine-directory" >/);
+  assert.match(html, /data-action="reset-engine-directory"/);
+  for (const blocked of [engine.engineCard(custom, true, true), engine.engineCard({ ...custom, status: 'installing' }, true, false)]) {
+    assert.match(blocked, /data-action="choose-engine-directory" disabled/);
+    assert.match(blocked, /data-action="reset-engine-directory" disabled/);
+  }
+});

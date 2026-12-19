@@ -11,6 +11,8 @@ export interface EngineSnapshot {
   logs: string[];
   error?: string | null;
   root: string;
+  installDirectory: string;
+  defaultInstallDirectory: string;
   python: string;
   scriptsDir: string;
   outputDir: string;
@@ -20,7 +22,7 @@ export interface EngineSnapshot {
 }
 export const initialEngine: EngineSnapshot = {
   status: 'checking', stage: 'Проверяем среду', step: 0, steps: 7, downloadedBytes: 0, logs: [],
-  root: '', python: '', scriptsDir: '', outputDir: '', version: '28.1.0', supported: false,
+  root: '', installDirectory: '', defaultInstallDirectory: '', python: '', scriptsDir: '', outputDir: '', version: '28.1.0', supported: false,
 };
 export function applyManagedEngine(config: Config, state: EngineSnapshot): boolean {
   if (config.engineMode !== 'managed' || state.status !== 'installed') return false;
@@ -41,6 +43,7 @@ export function engineCard(state: EngineSnapshot, desktop: boolean, training: bo
   const percent = transfer && state.downloadTotal ? Math.min(100, state.downloadedBytes / state.downloadTotal * 100) : null;
   return `<section class="card engine-card"><div class="card-heading"><h3>${icon('cpu')} Kohya — установка из приложения</h3><span class="chip small">SD 1.5 / SDXL</span></div>
     <p class="engine-description">Python, PyTorch CUDA и зависимости установятся в отдельную папку Flow. Git и ручной выбор путей не нужны.</p>
+    <div class="engine-location"><label class="field"><span>Папка установки Kohya</span><input readonly aria-label="Папка установки Kohya" value="${escape(state.installDirectory)}" placeholder="Папка локальных данных Flow"></label><div class="engine-location-actions"><button class="button secondary" data-action="choose-engine-directory" ${!desktop || training || installing || state.status === 'checking' ? 'disabled' : ''}>${icon('folder')} Выбрать папку</button>${state.error || state.installDirectory && state.installDirectory !== state.defaultInstallDirectory ? `<button class="text-button" data-action="reset-engine-directory" ${!desktop || training || installing ? 'disabled' : ''}>По умолчанию</button>` : ''}</div>${state.root ? `<p class="engine-hint">Среда установится в <code>${escape(state.root)}</code></p>` : ''}<p class="engine-hint">В выбранной папке Flow создаст отдельную папку среды. При смене места установите Kohya заново; прежняя установка останется на старом месте.</p></div>
     <div class="engine-status ${ready ? 'ready' : installed || state.error ? 'attention' : ''}">${icon(ready ? 'check' : installing ? 'download' : 'info')}<div><strong>${escape(label)}</strong><small>${installed ? `PyTorch ${escape(state.health?.torch || '')}${state.health?.device ? ` · ${escape(state.health.device)}` : ''}` : `Kohya ${escape(state.version)} · Windows x64 · NVIDIA`}</small></div></div>
     ${installing ? `<div class="engine-progress"><div class="engine-progress-label"><span>Этап ${state.step} из ${state.steps}</span><span>${transfer ? `${size(state.downloadedBytes)}${state.downloadTotal ? ' / ' + size(state.downloadTotal) : ''}` : 'Подробности в журнале'}</span></div><div class="progress-track ${percent === null ? 'indeterminate' : ''}"><div style="width:${percent === null ? '35' : percent}%"></div></div></div>` : ''}
     ${state.error ? `<div class="notice engine-error">${icon('info')}<span>${escape(state.error)} Повторная попытка использует уже загруженные архивы.</span></div>` : ''}
