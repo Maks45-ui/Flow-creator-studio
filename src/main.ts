@@ -3,7 +3,7 @@ import './flow-palettes.css';
 import './appearance.css';
 import { ThemeController, themes } from './theme';
 import { applyManagedEngine, engineCard, initialEngine, type EngineSnapshot } from './engine';
-import { chooseModel, syncModel, modelLibrary, initialModels, transferring, type ModelSnapshot } from './models';
+import { chooseModel, syncModel, modelLibrary, modelStorageCard, initialModels, transferring, type ModelSnapshot } from './models';
 import { initialIntegration, initialUpdate, integrationCards, updatePanel, updateApplying, updateBusy, type IntegrationSettings, type UpdateSnapshot } from './integrations';
 import { icon } from './icons';
 import { defaults, persist, presets, restore, validate, type Config, type DatasetImage, type Page, type Preset, type Runtime } from './model';
@@ -129,14 +129,15 @@ function settings() {
     ${pathField('scriptsDir', 'Папка sd-scripts', 'Например, C:\\kohya_ss\\sd-scripts')}
     <div class="notice">${icon('info')}<span>В папке должны находиться <code>train_network.py</code> и <code>sdxl_train_network.py</code>. Зависимости обучения должны быть установлены в выбранной среде.</span></div>
     <button class="button secondary" data-action="check-engine" ${busy || isRunning() ? 'disabled' : ''}>${icon('check')} Проверить подключение</button></section>`}
+    <div id="model-storage-settings">${modelStorageCard(models, desktop, isRunning(), modelsLoaded)}</div>
     ${appearance()}
     <div id="integration-settings">${integrationCards(integration, update, desktop, integrationLoaded, isRunning() || engine.status === 'installing' || transferring(models))}</div>
-    <section class="card data-settings"><div><h3>Flow creator studio · 0.8.0</h3><p>TypeScript · Rust · CSS</p></div><span class="chip">${desktop ? 'Настольное приложение' : 'Браузерный предпросмотр'}</span></section>
+    <section class="card data-settings"><div><h3>Flow creator studio · 0.9.0</h3><p>TypeScript · Rust · CSS</p></div><span class="chip">${desktop ? 'Настольное приложение' : 'Браузерный предпросмотр'}</span></section>
     <section class="card data-settings"><div><h3>Настройки проекта</h3><p>Сохраните конфигурацию в файл или перенесите её на другой компьютер.</p></div><div class="button-group"><button class="button secondary" data-action="import-config">${icon('upload')} Импорт</button><button class="button secondary" data-action="export">${icon('download')} Экспорт</button></div></section>
     <section class="tip-card"><span class="tip-icon">${icon('leaf')}</span><div><h3>Анимации подстраиваются под вас</h3><p>Если в системе включено уменьшение движения, декоративные анимации автоматически отключаются.</p></div></section>`;
 }
 function render() {
-  app.innerHTML = `<div class="app-shell"><aside class="sidebar"><a class="brand" href="#" aria-label="Flow creator studio — главная"><span class="app-mark">${logo}</span><span class="brand-copy"><strong>Flow</strong><small>creator studio</small></span></a><div class="workspace-label">РАБОЧЕЕ ПРОСТРАНСТВО</div><nav aria-label="Основная навигация">${(Object.keys(labels) as Page[]).map(p => `<button class="nav-item ${page === p ? 'active' : ''}" data-page="${p}" ${page === p ? 'aria-current="page"' : ''}>${icon(navIcons[p])}<span>${labels[p]}</span>${p === 'dataset' ? `<span class="nav-count">${images.length}</span>` : p === 'training' && isRunning() ? '<span class="live-dot running"></span>' : ''}</button>`).join('')}</nav><div class="sidebar-bottom"><div class="local-card"><span class="local-symbol">${icon('cpu')}</span><div><strong>Ваше пространство</strong><small>${desktop ? 'Работаем локально' : 'Предпросмотр интерфейса'}</small></div><span class="live-dot"></span></div><button class="sidebar-help" data-action="help">${icon('book')} Коротко о LoRA ${icon('arrow')}</button><span class="sidebar-version">СОЗДАНО ДЛЯ ВАШИХ ИДЕЙ <span>v0.8</span></span></div></aside>
+  app.innerHTML = `<div class="app-shell"><aside class="sidebar"><a class="brand" href="#" aria-label="Flow creator studio — главная"><span class="app-mark">${logo}</span><span class="brand-copy"><strong>Flow</strong><small>creator studio</small></span></a><div class="workspace-label">РАБОЧЕЕ ПРОСТРАНСТВО</div><nav aria-label="Основная навигация">${(Object.keys(labels) as Page[]).map(p => `<button class="nav-item ${page === p ? 'active' : ''}" data-page="${p}" ${page === p ? 'aria-current="page"' : ''}>${icon(navIcons[p])}<span>${labels[p]}</span>${p === 'dataset' ? `<span class="nav-count">${images.length}</span>` : p === 'training' && isRunning() ? '<span class="live-dot running"></span>' : ''}</button>`).join('')}</nav><div class="sidebar-bottom"><div class="local-card"><span class="local-symbol">${icon('cpu')}</span><div><strong>Ваше пространство</strong><small>${desktop ? 'Работаем локально' : 'Предпросмотр интерфейса'}</small></div><span class="live-dot"></span></div><button class="sidebar-help" data-action="help">${icon('book')} Коротко о LoRA ${icon('arrow')}</button><span class="sidebar-version">СОЗДАНО ДЛЯ ВАШИХ ИДЕЙ <span>v0.9</span></span></div></aside>
     <div class="main-shell"><header class="topbar"><div class="breadcrumb"><span>Мои проекты</span>${icon('chevron')}<strong>${e(config.name)}</strong></div><div class="topbar-right"><span class="save-state">${icon('check')}<span id="save-status">Черновик сохранён</span></span><button class="avatar" title="Настройки приложения" data-page="settings">${logo}</button></div></header><main><div class="page-title-row"><span>${labels[page]}</span><span class="mode-badge">${desktop ? 'LOCAL STUDIO' : 'WEB PREVIEW'}</span></div><div class="page-content" id="page-content">${page === 'overview' ? overview() : page === 'dataset' ? dataset() : page === 'training' ? training() : settings()}</div><footer class="main-footer"><span>Меньше настроек. Больше творчества.</span><span>Flow creator studio <span class="footer-star">✦</span></span></footer></main></div></div><div id="toast" class="toast" role="status" aria-live="polite"></div><dialog id="modal"></dialog><input id="image-input" type="file" accept="image/png,image/jpeg,image/webp,.txt" multiple hidden><input id="config-input" type="file" accept="application/json,.json" hidden>`;
   bind();
 }
@@ -370,6 +371,11 @@ function updateModelLibrary() {
     panel.innerHTML = modelLibrary(models, config.modelId, desktop, isRunning(), modelsLoaded);
     panel.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(button => button.addEventListener('click', () => void action(button.dataset.action!)));
   }
+  const storage = document.querySelector('#model-storage-settings');
+  if (storage) {
+    storage.innerHTML = modelStorageCard(models, desktop, isRunning(), modelsLoaded);
+    storage.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(button => button.addEventListener('click', () => void action(button.dataset.action!)));
+  }
 }
 async function pollModels() {
   if (!desktop || modelsPolling) return;
@@ -386,7 +392,7 @@ async function pollModels() {
     updateModelLibrary(); updateRuntimePanel();
     if (transferring(models)) { if (!modelsTimer) modelsTimer = setInterval(() => void pollModels(), 1000); }
     else if (modelsTimer) { clearInterval(modelsTimer); modelsTimer = undefined; }
-    if (['downloading', 'verifying', 'pausing'].includes(before) && models.transfer.status === 'completed') toast('Модель загружена и проверена. Можно настраивать обучение.');
+    if (['downloading', 'verifying', 'pausing'].includes(before) && models.transfer.status === 'completed') toast('Модель проверена и готова к обучению.');
     if (before !== 'failed' && models.transfer.status === 'failed') toast(models.transfer.error || 'Не удалось скачать модель.', true);
   } catch (error) {
     modelsLoaded = false;
@@ -429,6 +435,23 @@ async function action(name: string) {
       update = await invoke<UpdateSnapshot>(name === 'check-updates' ? 'check_updates' : 'install_update');
       updateIntegrationPanel();
     } catch (error) { await pollIntegrations(); toast(String(error), true); }
+    finally { busy = false; }
+    return;
+  }
+  if (name === 'choose-models-directory' || name === 'reset-models-directory') {
+    if (!desktop || busy || isRunning() || transferring(models)) return;
+    busy = true;
+    try {
+      let directory: string | null = null;
+      if (name === 'choose-models-directory') {
+        const { open } = await import('@tauri-apps/plugin-dialog');
+        const selected = await open({ directory: true, multiple: false, title: 'Куда скачивать базовые модели' });
+        if (typeof selected !== 'string') return;
+        directory = selected;
+      }
+      models = await invoke<ModelSnapshot>('set_models_directory', { directory }); modelsLoaded = true;
+      syncModel(config, models); save(); render(); toast('Папка моделей сохранена. Файлы в прежней папке остались на месте.');
+    } catch (error) { toast(String(error), true); }
     finally { busy = false; }
     return;
   }

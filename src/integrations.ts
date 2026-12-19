@@ -8,7 +8,7 @@ export interface UpdateSnapshot {
   downloaded: number; total?: number | null; checkedAt?: number | null;
 }
 export const initialIntegration: IntegrationSettings = { preferences: { autoCheckUpdates: true, discordEnabled: true }, discordStatus: 'Проверяем подключение…', applicationId: '1583419666335006762' };
-export const initialUpdate: UpdateSnapshot = { status: 'idle', currentVersion: '0.8.0', downloaded: 0 };
+export const initialUpdate: UpdateSnapshot = { status: 'idle', currentVersion: '0.9.0', downloaded: 0 };
 export const updateBusy = (state: UpdateSnapshot) => ['checking', 'downloading', 'verifying', 'installing'].includes(state.status);
 export const updateApplying = (state: UpdateSnapshot) => ['downloading', 'verifying', 'installing'].includes(state.status);
 const escape = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));

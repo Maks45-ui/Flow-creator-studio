@@ -8,7 +8,7 @@ const exports = {};
 runInNewContext(ts.transpileModule(readFileSync(new URL('../src/models.ts', import.meta.url), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
 }).outputText, { exports, require: path => path === './icons' ? { icon: () => '<svg></svg>' } : catalog });
-const { initialModels, chooseModel, syncModel, modelLibrary } = exports;
+const { initialModels, chooseModel, syncModel, modelLibrary, modelStorage } = exports;
 const installed = structuredClone(initialModels);
 installed.models.forEach(model => { model.ready = true; model.path = `C:/Flow/models/${model.fileName}`; });
 
@@ -48,4 +48,19 @@ test('UI separates hash verification from downloading and escapes remote error t
   html = modelLibrary(state, '', true, false, true);
   assert.ok(!html.includes('<img')); assert.match(html, /&lt;img/);
   assert.match(modelLibrary(state, '', false, false, true), /disabled/);
+});
+
+test('model storage path is escaped and cannot change during training or downloads', () => {
+  const state = { ...structuredClone(initialModels), directory: 'D:/Модели & LoRA', defaultDirectory: 'C:/Flow/models' };
+  const html = modelStorage(state, true, false, true);
+  assert.match(html, /D:\/Модели &amp; LoRA/);
+  assert.match(html, /data-action="choose-models-directory" >/);
+  assert.match(html, /data-action="reset-models-directory"/);
+  assert.match(modelStorage(state, true, true, true), /data-action="choose-models-directory" disabled/);
+  state.transfer.status = 'verifying';
+  assert.match(modelStorage(state, true, false, true), /data-action="choose-models-directory" disabled/);
+});
+test('existing model offers verification without another download', () => {
+  const state = structuredClone(initialModels); state.models[0].canVerify = true;
+  assert.match(modelLibrary(state, '', true, false, true), /Проверить и выбрать/);
 });

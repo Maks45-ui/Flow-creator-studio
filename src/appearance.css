@@ -212,3 +212,10 @@ html[data-theme="boykisser"] dialog { background: #ffffffde; }
 .engine-location-actions .button { font-size: 12px; }
 .engine-location .engine-hint { margin-top: 9px; overflow-wrap: anywhere; }
 .engine-location code { overflow-wrap: anywhere; }
+.model-storage-card { padding: 24px; margin-bottom: 24px; }
+.model-storage { margin: 16px 0 20px; padding: 16px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); }
+.model-storage .field { margin-bottom: 12px; }
+.model-storage input { background: var(--panel); text-overflow: ellipsis; }
+.model-storage-actions { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+.model-storage-actions .button { font-size: 12px; }
+.model-storage-card .model-storage { margin-bottom: 0; }

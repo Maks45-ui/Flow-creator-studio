@@ -213,6 +213,14 @@ fn pause_model_download(models: tauri::State<'_, models::Downloader>) {
 }
 
 #[tauri::command]
+fn set_models_directory(directory: Option<String>, app: tauri::AppHandle, models: tauri::State<'_, models::Downloader>, training: tauri::State<'_, TrainingState>) -> Result<models::Snapshot, String> {
+    let guard = training.child.lock().map_err(err)?;
+    if guard.is_some() { return Err("Дождитесь окончания обучения перед сменой папки моделей.".into()); }
+    if app.state::<updates::Updates>().applying.load(std::sync::atomic::Ordering::SeqCst) { return Err("Дождитесь завершения обновления приложения.".into()); }
+    models.set_directory(&app.path().app_local_data_dir().map_err(err)?, directory)
+}
+
+#[tauri::command]
 async fn check_engine(python: String, scripts_dir: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let (python, scripts) = engine_paths(&python, &scripts_dir)?;
@@ -411,7 +419,7 @@ fn main() {
             discord::start(app.handle().clone()); updates::start(app.handle().clone());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![scan_dataset, save_caption, check_engine, start_training, get_runtime, stop_training, get_engine_status, install_engine, cancel_engine_install, set_engine_directory, get_models, download_model, pause_model_download,
+        .invoke_handler(tauri::generate_handler![scan_dataset, save_caption, check_engine, start_training, get_runtime, stop_training, get_engine_status, install_engine, cancel_engine_install, set_engine_directory, get_models, download_model, pause_model_download, set_models_directory,
             integrations::get_integration_settings, integrations::save_integration_preferences, integrations::set_presence_context,
             updates::get_update_status, updates::check_updates, updates::install_update])
         .build(tauri::generate_context!())
