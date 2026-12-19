@@ -333,7 +333,7 @@ fn start_training(mut config: Config, app: tauri::AppHandle, installer: tauri::S
     fs::write(&dataset_config, dataset_toml(&config, &dataset)?).map_err(err)?;
     let script = scripts.join(if config.architecture == "sdxl" { "sdxl_train_network.py" } else { "train_network.py" });
     let mut command = quiet_command(&python);
-    command.current_dir(&scripts).env("PYTHONUNBUFFERED", "1").env("PYTHONIOENCODING", "utf-8")
+    command.current_dir(&scripts).env("PYTHONUNBUFFERED", "1").env("PYTHONUTF8", "1").env("PYTHONIOENCODING", "utf-8")
         .arg("-u").arg(script)
         .arg("--pretrained_model_name_or_path").arg(model)
         .arg("--dataset_config").arg(&dataset_config)
