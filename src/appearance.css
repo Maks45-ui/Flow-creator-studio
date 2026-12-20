@@ -179,10 +179,30 @@ html[data-theme="boykisser"] dialog { background: #ffffffde; }
 .integration-toggle { display: flex; align-items: center; justify-content: space-between; gap: 22px; padding: 20px 0; border-bottom: 1px solid var(--line); margin-bottom: 20px; cursor: pointer; }
 .integration-toggle strong { display: block; font-size: 13px; font-weight: 550; }
 .integration-toggle small { display: block; color: var(--muted); font-size: 11px; line-height: 1.6; margin-top: 7px; }
-.integration-toggle input[type="checkbox"] { appearance: none; flex-shrink: 0; width: 42px; height: 24px; border-radius: 20px; border: 1px solid var(--line); padding: 3px; background: var(--surface); cursor: pointer; position: relative; transition: background .2s; }
-.integration-toggle input::after { content: ''; display: block; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); transition: transform .2s, background .2s; }
+.integration-toggle input[type="checkbox"] {
+  appearance: none;
+  box-sizing: border-box;
+  display: inline-block;
+  flex: 0 0 42px;
+  width: 42px;
+  min-width: 42px;
+  max-width: 42px;
+  height: 24px;
+  min-height: 24px;
+  max-height: 24px;
+  margin: 0;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  cursor: pointer;
+  position: relative;
+  transition: background .2s, border-color .2s;
+}
+.integration-toggle input::after { content: ''; position: absolute; top: 50%; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); transform: translateY(-50%); transition: transform .2s, background .2s; }
 .integration-toggle input:checked { background: var(--accent); border-color: var(--accent); }
-.integration-toggle input:checked::after { transform: translateX(17px); background: var(--on-accent); }
+.integration-toggle input:checked::after { transform: translate(18px, -50%); background: var(--on-accent); }
+.integration-toggle input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; box-shadow: none; }
 .integration-toggle input:disabled { opacity: .45; cursor: not-allowed; }
 .update-state { display: flex; align-items: center; gap: 13px; padding: 15px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
 .integration-symbol { display: flex; color: var(--accent); }

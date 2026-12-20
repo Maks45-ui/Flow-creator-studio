@@ -24,7 +24,7 @@ if (release && !release.draft) {
   console.log(`Public release ${tag} is already published for this commit.`);
   process.exit(0);
 }
-const notes = `Flow creator studio ${version}\n\nВыбор папки для базовых моделей в настройках и библиотеке SD 1.5 / SDXL. Сохранение пути после перезапуска, продолжение загрузок и проверка уже скачанных моделей без повторной загрузки. Существующие файлы сохраняются при смене папки.\n\nСборка: ${process.env.GITHUB_SHA}`;
+const notes = `Flow creator studio ${version}\n\nИсправлена форма переключателей в настройках обновлений и Discord: компактная дорожка 42×24, выровненный ползунок и видимый фокус при управлении с клавиатуры.\n\nСборка: ${process.env.GITHUB_SHA}`;
 if (!release) release = await api('/releases', 'POST', { tag_name: tag, target_commitish: process.env.GITHUB_SHA, name: `Flow creator studio ${version}`, body: notes, draft: true, prerelease: false });
 async function upload(name, bytes, contentType = 'application/octet-stream') {
   const previous = release.assets?.find(asset => asset.name === name);

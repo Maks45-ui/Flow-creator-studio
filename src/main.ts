@@ -132,7 +132,7 @@ function settings() {
     <div id="model-storage-settings">${modelStorageCard(models, desktop, isRunning(), modelsLoaded)}</div>
     ${appearance()}
     <div id="integration-settings">${integrationCards(integration, update, desktop, integrationLoaded, isRunning() || engine.status === 'installing' || transferring(models))}</div>
-    <section class="card data-settings"><div><h3>Flow creator studio · 0.9.0</h3><p>TypeScript · Rust · CSS</p></div><span class="chip">${desktop ? 'Настольное приложение' : 'Браузерный предпросмотр'}</span></section>
+    <section class="card data-settings"><div><h3>Flow creator studio · 0.9.1</h3><p>TypeScript · Rust · CSS</p></div><span class="chip">${desktop ? 'Настольное приложение' : 'Браузерный предпросмотр'}</span></section>
     <section class="card data-settings"><div><h3>Настройки проекта</h3><p>Сохраните конфигурацию в файл или перенесите её на другой компьютер.</p></div><div class="button-group"><button class="button secondary" data-action="import-config">${icon('upload')} Импорт</button><button class="button secondary" data-action="export">${icon('download')} Экспорт</button></div></section>
     <section class="tip-card"><span class="tip-icon">${icon('leaf')}</span><div><h3>Анимации подстраиваются под вас</h3><p>Если в системе включено уменьшение движения, декоративные анимации автоматически отключаются.</p></div></section>`;
 }
