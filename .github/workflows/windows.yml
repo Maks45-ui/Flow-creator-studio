@@ -55,6 +55,12 @@ jobs:
       - name: Test theme behavior
         run: npm test
 
+      - name: Select runtime integration checks
+        id: integration
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node .github/scripts/integration-checks.mjs
+
       - name: Build Windows installer
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -74,10 +80,12 @@ jobs:
           cargo test --manifest-path src-tauri/Cargo.toml --locked --release updater_signature_smoke -- --ignored --nocapture
 
       - name: Verify base model downloads
+        if: steps.integration.outputs.full == 'true'
         timeout-minutes: 45
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked --release base_models_download_smoke -- --ignored --nocapture
 
       - name: Verify managed Kohya installation
+        if: steps.integration.outputs.full == 'true'
         timeout-minutes: 45
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked --release managed_install_smoke -- --ignored --nocapture
 
